@@ -35,7 +35,7 @@
 
 ## 每月自動更新
 
-`.github/workflows/update-data.yml` 每月 8、18、28 日（台灣時間 11:23）執行：
+`.github/workflows/update-data.yml` 每兩個月更新一次：在單數月（1、3、5、7、9、11 月）的 8、18、28 日台灣時間 11:23 執行，每次會補齊上次之後公布的所有月份：
 
 1. `scripts/fetch_ris.py --update` 下載最新已存月份之後的新資料，直到 API 回覆「查無資料」為止
 2. `scripts/build_data.py` 重算網站資料，期末月份自動改為最新月份
