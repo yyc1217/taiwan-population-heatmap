@@ -88,4 +88,3 @@ export const MAX_VILLAGES = 2500;
 // county / town maps keep clear of the +/- buttons around the edge (and the tools on the right)
 export const RING = 40, TOOLS = 64;
 
-export const DIRS = ['東', '東北', '北', '西北', '西', '西南', '南', '東南'];

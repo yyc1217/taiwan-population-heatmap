@@ -1,7 +1,7 @@
 // Controls, navigation and start-up.
 import { zoomIdentity } from 'd3-zoom';
 import { layerInfo, openCompare } from './compare.js';
-import { DIRS, METRIC } from './constants.js';
+import { METRIC } from './constants.js';
 import { draw, drawHighlight, placeLabels, svg, zoomer } from './map.js';
 import { placeSheet, recolor, tlClose, tlOpen, tlPlay, tlStop, updateFrameUI } from './playback.js';
 import { townNameOf } from './records.js';
@@ -49,11 +49,8 @@ export function syncControls() {
     c.innerHTML = `<a href="${hashOf()}">全國</a><span class="sep">›</span><a href="${hashOf(state.county)}">${esc(cname)}</a><span class="sep">›</span><span class="cur">${esc(townNameOf(state.town).slice(3))}</span>`;
   }
   if (comparing()) {
-    const n = {};
-    for (const L of layerInfo()) n[L.d] = L.k;
-    const txt = Object.entries(n).map(([d, k]) => `${DIRS[d]}${k > 1 ? `×${k}` : ''}`).join('、');
-    const full = layerInfo().map((L) => `${L.label}：${L.names}`).join('\n');
-    c.innerHTML += `<span class="plus" title="${esc(full)}">＋${esc(txt)}</span>`;
+    const txt = layerInfo().map((L) => L.names).join('、');
+    c.innerHTML += `<span class="plus" title="${esc(txt)}">＋${esc(txt)}</span>`;
   }
   const where = state.town ? `${townNameOf(state.town)}各里` : state.county ? `${cname}各里` : '全國鄉鎮市區';
   svg.attr('aria-label', `${where}${METRIC[metric()]}熱圖，${period().label}`);

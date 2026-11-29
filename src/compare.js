@@ -1,7 +1,7 @@
 // Comparison with neighbouring areas: adjacency, the +/− buttons and the comparison table.
 import { geoCentroid } from 'd3-geo';
 import { feature, neighbors } from 'topojson-client';
-import { DIRS, MAX_VILLAGES, METRIC, TOOLS, ageRec, isAge, mainPart, val } from './constants.js';
+import { MAX_VILLAGES, METRIC, TOOLS, ageRec, isAge, mainPart, val } from './constants.js';
 import { size } from './map.js';
 import { openSheet } from './sheet.js';
 import { $, cache, ccOf, esc, fmtInt, fmtShare, fmtVal, metric, period, rocLabel, shownTowns, state, store, tl, tlCache } from './state.js';
@@ -44,7 +44,7 @@ export function layerInfo() {
   return state.layers.map((towns, i) => {
     const d = dirOfTown(towns[0]);
     count[d] = (count[d] ?? 0) + 1;
-    return { i, d, k: count[d], towns, label: `${DIRS[d]}方第${count[d]}層`, names: towns.map(shortTown).join('、') };
+    return { i, d, k: count[d], towns, names: towns.map(shortTown).join('、') };
   });
 }
 
@@ -67,7 +67,7 @@ export function buildCompareButtons() {
   const used = villagesIn([...shown]);
   const buttons = [];
   for (const [d, towns] of addable) {
-    const desc = `${DIRS[d]}方（${towns.map(shortTown).join('、')}）`;
+    const desc = towns.map(shortTown).join('、');
     const over = used + villagesIn(towns) > MAX_VILLAGES;
     buttons.push({
       kind: 'add', dir: d, text: '+', k: 0,
@@ -76,16 +76,14 @@ export function buildCompareButtons() {
       go: () => { store.pendingToast = `已加入：${desc}`; return [...state.layers, towns]; },
     });
   }
-  const all = layerInfo();
-  for (const L of all) {
-    // removing a layer also removes the later layers on the same side, so nothing is left cut off
-    const gone = all.filter((x) => x.d === L.d && x.k >= L.k);
-    const what = gone.length > 1 ? `${DIRS[L.d]}方第${L.k}–${L.k + gone.length - 1}層` : L.label;
-    const names = gone.map((x) => x.names).join('、');
+  // one − per direction: it takes back the outermost layer added on that side
+  const outer = new Map();
+  for (const L of layerInfo()) outer.set(L.d, L); // later layers overwrite earlier ones
+  for (const L of outer.values()) {
     buttons.push({
-      kind: 'remove', dir: L.d, text: `−${L.k}`, k: L.k,
-      title: `移除比較：${what}（${names}）`,
-      go: () => { store.pendingToast = `已移除：${what}（${names}）`; return state.layers.filter((_, i) => !gone.some((x) => x.i === i)); },
+      kind: 'remove', dir: L.d, text: '−', k: 1,
+      title: `移除比較：${L.names}`,
+      go: () => { store.pendingToast = `已移除：${L.names}`; return state.layers.filter((_, i) => i !== L.i); },
     });
   }
   for (const b of buttons) {
@@ -113,7 +111,7 @@ export const centreOf = (towns) => {
 };
 
 // fixed compass slots around the map edge (independent of zoom): each direction has its + and,
-// next to it along the edge, the layers added on that side in order (−1, −2, …)
+// once something was added on that side, a − next to it
 export function placeCompareButtons() {
   if (!store.cmpView?.buttons?.length) return;
   const [w, h] = size();
@@ -123,7 +121,7 @@ export function placeCompareButtons() {
   const slot = [[R, CY, 0, 1], [R, T, -1, 0], [CX, T, 1, 0], [L, T, 1, 0], [L, CY, 0, 1], [L, B, 1, 0], [CX, B, 1, 0], [R, B, -1, 0]];
   const bySlot = {};
   for (const b of store.cmpView.buttons) (bySlot[b.dir] ??= []).push(b);
-  for (const list of Object.values(bySlot)) list.sort((a, b) => a.k - b.k); // +, then −1, −2, …
+  for (const list of Object.values(bySlot)) list.sort((a, b) => a.k - b.k); // +, then −
   for (const [d, list] of Object.entries(bySlot)) {
     const [x0, y0, dx, dy] = slot[d];
     const centred = d % 2 === 0; // mid-edge slots spread both ways, corners step inward
@@ -134,8 +132,6 @@ export function placeCompareButtons() {
     });
   }
 }
-
- // playback state requested by the URL, applied once the data is loaded
 
 // summed records for the comparison table: whole primary county, added groups, or towns
 export function aggRec(towns, isCounty) {
@@ -160,7 +156,7 @@ export function openCompare(keepScroll = false) {
   if (state.town) for (const t of [state.town, ...state.extra]) units.push({ name: shortTown(t), towns: [t], rec: aggRec([t]) });
   else {
     units.push({ name: store.META.counties[state.county].name, county: state.county, rec: aggRec(null, state.county) });
-    for (const L of layerInfo()) units.push({ name: L.label, detail: L.names, towns: L.towns, rec: aggRec(L.towns) });
+    for (const L of layerInfo()) units.push({ name: L.names, towns: L.towns, rec: aggRec(L.towns) });
   }
   const m = metric();
   if (isAge(m)) {
@@ -177,5 +173,5 @@ export function openCompare(keepScroll = false) {
   openSheet(`<h2>比較表</h2><div class="sub">${esc(when)}・依${METRIC[m]}排序</div>
     <div class="cmp-table"><table><thead><tr><th>區域</th>${cols.map(([h, , k]) => `<th${k === m ? ' class="on"' : ''}>${h}</th>`).join('')}</tr></thead>
     <tbody>${units.map((u) => `<tr><th>${esc(u.name)}${u.detail ? `<small>${esc(u.detail)}</small>` : ''}</th>${cols.map(([, f, k]) => `<td${k === m ? ' class="on"' : ''}>${u.rec ? f(u.rec) : '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-    <p class="note">${state.town ? '各鄉鎮市區的合計。' : '縣市為全縣合計；加入的鄰近區域每一層為該層各區合計。'}數字由各鄉鎮市區資料加總，與地圖色階無關。</p>`, keepScroll);
+    <p class="note">${state.town ? '各鄉鎮市區的合計。' : '縣市為全縣合計；每次加入的鄰近區域為一列，數字為該列各區合計。'}數字由各鄉鎮市區資料加總，與地圖色階無關。</p>`, keepScroll);
 }

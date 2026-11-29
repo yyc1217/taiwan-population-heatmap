@@ -150,6 +150,28 @@ try {
   await settle(page, 1500);
   check('− removes layers', (await page.locator('.cmp-btn.remove').count()) <= 1);
 
+  // one − per direction: add twice on the same side, then take back the outer one
+  await page.goto(`${BASE}#68000`, { waitUntil: 'networkidle' });
+  await page.reload({ waitUntil: 'networkidle' });
+  await settle(page, 500);
+  const westAdd = async () => {
+    const btn = page.locator('.cmp-btn.add').first();
+    const pos = await btn.evaluate((e) => e.style.left + ',' + e.style.top);
+    await btn.click();
+    await settle(page, 1500);
+    return pos;
+  };
+  const slot = await westAdd();
+  const addAgain = await page.$$eval('.cmp-btn.add', (bs, p) => bs.findIndex((b) => b.style.left + ',' + b.style.top === p), slot);
+  if (addAgain >= 0) { await page.locator('.cmp-btn.add').nth(addAgain).click(); await settle(page, 1500); }
+  const layers = (await page.evaluate(() => location.hash)).split('?')[0].split('+').length - 1;
+  check('one − per direction even with two layers there', (await page.locator('.cmp-btn.remove').count()) === 1 && layers === (addAgain >= 0 ? 2 : 1), `${layers} layers`);
+  await page.locator('.cmp-btn.remove').click();
+  await settle(page, 1500);
+  const toast = await text(page, '#toast');
+  check('− takes back only the outermost layer', (await page.evaluate(() => location.hash)).split('?')[0].split('+').length - 1 === layers - 1);
+  check('notices name the areas without direction / layer wording', toast.startsWith('已移除：') && !/[方層]/.test(toast), toast);
+
   // --- playback
   await page.click('#btn-play');
   await settle(page, 2800);
