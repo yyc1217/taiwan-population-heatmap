@@ -69,10 +69,11 @@ const RAMPS = {
 // ---------- state ----------
 const state = {
   county: null, // null = national view, else county code e.g. "68000"
+  town: null, // town code e.g. "68000020" when viewing one town's villages
   kind: 'p', // p: 人口, s: 社會
   unit: 'n', // n: 人數, r: 比率
   period: 0,
-  base: 'county',
+  base: 'county', // national | county | town
   selected: null,
   sort: 'desc',
 };
@@ -80,6 +81,7 @@ let META, TOWNS;
 const cache = {};
 let transform = zoomIdentity;
 let currentFeatures = [];
+let pendingSelect = null; // village to open after navigating into its town
 
 // ---------- dom ----------
 const $ = (id) => document.getElementById(id);
@@ -124,10 +126,28 @@ const fmtVal = (v, m = metric()) => (isCount(m) ? fmtDelta(v) : fmtPct(v));
 const rocLabel = (ym) => `${+ym.slice(0, -2)}年${+ym.slice(-2)}月`;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
+const townOf = (code) => code.slice(0, 8);
+const base = () => (state.base === 'town' && !state.town ? 'county' : state.base);
+
+// 5th / 95th percentile, as build_data.py computes them for the national and county scales
+function pct(vals, q) {
+  if (!vals.length) return 0;
+  const i = (vals.length - 1) * q, lo = Math.floor(i), hi = Math.min(lo + 1, vals.length - 1);
+  return vals[lo] + (vals[hi] - vals[lo]) * (i - lo);
+}
+
 function currentScale() {
   const pid = period().id;
   if (!state.county) return META.scales.town[pid][metric()];
-  const key = state.base === 'national' ? 'national' : state.county;
+  if (base() === 'town') {
+    const m = metric();
+    const vals = Object.entries(cache[state.county].data)
+      .filter(([c, d]) => townOf(c) === state.town && d.v[state.period] && d.v[state.period][0] >= 200)
+      .map(([, d]) => val(d.v[state.period], m))
+      .sort((a, b) => a - b);
+    return { lo: pct(vals, 0.05), hi: pct(vals, 0.95) };
+  }
+  const key = base() === 'national' ? 'national' : state.county;
   return META.scales.village[key][pid][metric()];
 }
 
@@ -213,6 +233,19 @@ function draw() {
     const counties = feature(topo, topo.objects.county).features.filter((f) => !INSETS[f.properties.code]);
     const pth = geoPath(pMain);
     labels = counties.map((f) => ({ text: f.properties.name.replace(/[市縣]$/, ''), xy: pth.centroid(mainPart(f)), area: pth.area(f), minK: 1.8 }));
+  } else if (state.town) {
+    const { topo } = cache[state.county].geo;
+    const vills = feature(topo, topo.objects.pdmaptw).features.filter((f) => townOf(f.properties.code) === state.town);
+    const pad = 16;
+    const proj = geoMercator().fitExtent([[pad, pad], [w - pad, h - pad]], fitShape(vills));
+    const path = geoPath(proj);
+    groups = [{ features: vills, path }];
+    const townF = feature(topo, topo.objects.town).features.filter((f) => f.properties.code === state.town);
+    outlines.push({ geom: { type: 'FeatureCollection', features: townF }, path });
+    const data = cache[state.county].data;
+    labels = vills
+      .filter((f) => data[f.properties.code])
+      .map((f) => ({ text: data[f.properties.code].n, xy: path.centroid(mainPart(f)), area: path.area(f), minK: 0 }));
   } else {
     const { topo } = cache[state.county].geo;
     const vills = feature(topo, topo.objects.pdmaptw).features;
@@ -259,8 +292,10 @@ function draw() {
         .on('click', (ev, d) => {
           ev.stopPropagation();
           // national map: a tap goes straight into that county's village map
+          // a tap drills down: national -> county, county -> town (opening the tapped village)
           const cc = d.code.slice(0, 5);
           if (!state.county && META.villageCounties.includes(cc)) location.hash = `#${cc}`;
+          else if (state.county && !state.town) { pendingSelect = d.code; location.hash = `#${townOf(d.code)}`; }
           else selectArea(d.code);
         })
         .on('pointermove', (ev, d) => {
@@ -313,7 +348,7 @@ function drawLegend(color) {
   for (let i = 0; i <= 10; i++) stops.push(`${color.coldI(i / 10)} ${i * 5}%`);
   for (let i = 0; i <= 10; i++) stops.push(`${color.hotI(i / 10)} ${50 + i * 5}%`);
   const unit = state.county ? '里' : '鄉鎮市區';
-  const baseTxt = !state.county ? '全國鄉鎮市區' : state.base === 'national' ? '全國各里' : `${META.counties[state.county].name}各里`;
+  const baseTxt = !state.county ? '全國鄉鎮市區' : base() === 'national' ? '全國各里' : base() === 'town' ? `${townNameOf(state.town).slice(3)}各里` : `${META.counties[state.county].name}各里`;
   $('legend').innerHTML = `
     <div class="scale">
       <div class="ends">${esc(METRIC[metric()])}・${esc(period().label)}・${esc(baseTxt)}基準</div>
@@ -365,7 +400,9 @@ function rankOf(code, pool) {
 function unitPool() {
   if (!state.county) return Object.entries(TOWNS).map(([code, d]) => ({ code, name: d.n, rec: d.v[state.period] }));
   const data = cache[state.county].data;
-  return Object.entries(data).map(([code, d]) => ({ code, name: `${townNameOf(d.t).slice(3)} ${d.n}`, rec: d.v[state.period], town: d.t }));
+  return Object.entries(data)
+    .filter(([code]) => !state.town || townOf(code) === state.town)
+    .map(([code, d]) => ({ code, name: state.town ? d.n : `${townNameOf(d.t).slice(3)} ${d.n}`, rec: d.v[state.period], town: townOf(code) }));
 }
 
 function selectArea(code) {
@@ -395,9 +432,10 @@ function selectArea(code) {
     if (rec[F.adj]) rows.push(['　村里界線調整', fmtDelta(rec[F.adj])]);
     const pool = unitPool();
     if (state.county) {
-      const t = cache[state.county].data[code]?.t;
-      const r1 = rankOf(code, pool);
-      const r2 = rankOf(code, pool.filter((x) => x.town === t));
+      const t = townOf(code);
+      const all = Object.entries(cache[state.county].data).map(([c, d]) => ({ code: c, rec: d.v[state.period], town: townOf(c) }));
+      const r1 = rankOf(code, all);
+      const r2 = rankOf(code, all.filter((x) => x.town === t));
       if (r1) rows.push([`${METRIC[metric()]} 縣市內排名`, `${r1[0]} / ${r1[1]}`]);
       if (r2) rows.push([`${METRIC[metric()]} 區內排名`, `${r2[0]} / ${r2[1]}`]);
     } else {
@@ -411,6 +449,9 @@ function selectArea(code) {
     if (rec[F.ps] < 200) html += `<p class="note">人口少於 200 人，比率容易劇烈波動，解讀時請留意。</p>`;
   }
 
+  if (state.county && !state.town) {
+    html += `<button class="btn" data-go="${townOf(code)}" data-select="${code}">查看${esc(townNameOf(townOf(code)).slice(3))}各里 →</button>`;
+  }
   if (!state.county) {
     const cc = code.slice(0, 5);
     const cname = META.counties[cc]?.name ?? '';
@@ -429,7 +470,7 @@ function openList() {
     .filter((x) => x.rec)
     .sort((a, b) => (state.sort === 'desc' ? val(b.rec, m) - val(a.rec, m) : val(a.rec, m) - val(b.rec, m)));
   const color = colorFn();
-  const title = state.county ? `${META.counties[state.county].name}各里` : '全國鄉鎮市區';
+  const title = state.town ? `${townNameOf(state.town)}各里` : state.county ? `${META.counties[state.county].name}各里` : '全國鄉鎮市區';
   const html = `<h2>${esc(title)}排行</h2>
     <div class="sub">${METRIC[metric()]}・${esc(period().label)}・共 ${items.length} 筆</div>
     <div class="list-tabs"><div class="seg" id="seg-sort">
@@ -450,7 +491,7 @@ function openAbout() {
     <p><b>社會增加數</b>＝期間內遷入 − 遷出的人數，只看人口移動，不含出生與死亡。遷入遷出包含跨縣市、跨區，以及同區內不同里之間的遷移。<b>社會增加率</b>＝社會增加數 ÷ 期初人口。</p>
     <p>「人數」容易受區域大小影響，人口多的地方數字自然大；「比率」則能比較大小不同的區域。</p>
     <h3>色階基準</h3>
-    <p>色階的上下限取該基準中各區域（人口 200 人以上）的第 5 與第 95 百分位數，超過的區域顯示為最深色。「全國基準」用全國所有的里，可以和其他縣市相比；「縣市基準」只用該縣市的里，比較容易看出縣市內部的差異。</p>
+    <p>色階的上下限取該基準中各區域（人口 200 人以上）的第 5 與第 95 百分位數，超過的區域顯示為最深色。「全國基準」用全國所有的里，可以和其他縣市相比；「縣市基準」只用該縣市的里，比較容易看出縣市內部的差異；在鄉鎮市區頁面還可以選「鄉鎮基準」，只用該鄉鎮市區的里。</p>
     <h3>資料</h3>
     <p>人口：<a href="https://www.ris.gov.tw/app/portal/346" target="_blank" rel="noopener">內政部戶政司</a> 戶籍人口統計開放資料（ODRP013 各村里現住人口數、ODRP011 各村里遷入遷出統計），每月自動更新，目前資料到 ${rocLabel(META.end)}。目前期間：${rocLabel(p.start)} → ${rocLabel(p.end)}。</p>
     <p>原始資料與處理程式都公開在 <a href="https://github.com/yyc1217/taiwan-population-heatmap/tree/main/data/raw" target="_blank" rel="noopener">GitHub</a>，可自由下載使用。</p>
@@ -465,26 +506,41 @@ function syncControls() {
   }
   $('sel-period').value = String(state.period);
   $('seg-base').hidden = !state.county;
+  $('seg-base').querySelector('[data-v="town"]').hidden = !state.town;
+  for (const b of $('seg-base').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.v === base()));
   $('wrap-county').hidden = !!state.county;
   $('sel-county').value = '';
+  $('wrap-town').hidden = !state.county;
+  if (state.county) {
+    const towns = Object.keys(TOWNS).filter((t) => t.startsWith(state.county)).sort();
+    $('sel-town').innerHTML = `<option value="">選擇鄉鎮市區…</option>${towns.map((t) => `<option value="${t}">${esc(TOWNS[t].n.slice(3))}</option>`).join('')}`;
+    $('sel-town').value = state.town ?? '';
+  }
   const c = $('crumbs');
+  const cname = state.county ? META.counties[state.county].name : '';
   if (!state.county) {
     c.innerHTML = `<span class="cur">台灣人口熱圖</span>`;
+  } else if (!state.town) {
+    c.innerHTML = `<a href="#">全國</a><span class="sep">›</span><span class="cur">${esc(cname)}</span>`;
   } else {
-    c.innerHTML = `<a href="#">全國</a><span class="sep">›</span><span class="cur">${esc(META.counties[state.county].name)}</span>`;
+    c.innerHTML = `<a href="#">全國</a><span class="sep">›</span><a href="#${state.county}">${esc(cname)}</a><span class="sep">›</span><span class="cur">${esc(townNameOf(state.town).slice(3))}</span>`;
   }
-  svg.attr('aria-label', `${state.county ? META.counties[state.county].name + '各里' : '全國鄉鎮市區'}${METRIC[metric()]}熱圖，${period().label}`);
+  const where = state.town ? `${townNameOf(state.town)}各里` : state.county ? `${cname}各里` : '全國鄉鎮市區';
+  svg.attr('aria-label', `${where}${METRIC[metric()]}熱圖，${period().label}`);
 }
 
-// The hash holds only the county being viewed (e.g. #68000); filters stay in page state.
+// The hash holds only the place being viewed: #68000 (county) or #68000020 (town);
+// filters stay in page state.
 function writeHash() {
-  const h = state.county ? `#${state.county}` : '';
+  const h = state.town ? `#${state.town}` : state.county ? `#${state.county}` : '';
   if (location.hash !== h) history.replaceState(null, '', h || location.pathname + location.search);
 }
 
 function readHash() {
   const code = location.hash.replace(/^#/, '');
-  state.county = META.villageCounties.includes(code) ? code : null;
+  const cc = code.slice(0, 5);
+  state.county = META.villageCounties.includes(cc) ? cc : null;
+  state.town = state.county && code.length === 8 && TOWNS[code] ? code : null;
 }
 
 async function go() {
@@ -507,6 +563,8 @@ async function go() {
   transform = zoomIdentity;
   svg.call(zoomer.transform, zoomIdentity);
   draw();
+  if (pendingSelect && state.town && townOf(pendingSelect) === state.town) selectArea(pendingSelect);
+  pendingSelect = null;
 }
 
 function rerender() {
@@ -538,11 +596,12 @@ async function init() {
   const ccs = [...ORDER.filter((c) => META.villageCounties.includes(c)), ...META.villageCounties.filter((c) => !ORDER.includes(c))];
   $('sel-county').innerHTML = `<option value="">選擇縣市…</option>${ccs.map((c) => `<option value="${c}">${esc(META.counties[c].name)}</option>`).join('')}`;
   $('sel-county').addEventListener('change', (e) => { if (e.target.value) location.hash = `#${e.target.value}`; });
+  $('sel-town').addEventListener('change', (e) => { location.hash = `#${e.target.value || state.county}`; });
   $('sel-period').addEventListener('change', (e) => { state.period = +e.target.value; rerender(); });
   $('sheet-close').addEventListener('click', closeSheet);
   $('sheet-body').addEventListener('click', (e) => {
     const goBtn = e.target.closest('[data-go]');
-    if (goBtn) { location.hash = `#${goBtn.dataset.go}`; return; }
+    if (goBtn) { pendingSelect = goBtn.dataset.select ?? null; location.hash = `#${goBtn.dataset.go}`; return; }
     const li = e.target.closest('li[data-code]');
     if (li) {
       selectArea(li.dataset.code);

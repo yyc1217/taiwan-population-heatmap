@@ -100,7 +100,7 @@ button, select { font: inherit; color: inherit; }
   background: var(--surface-2);
   border-radius: 999px; padding: 3px;
 }
-.seg[hidden] { display: none; }
+.seg[hidden], .seg button[hidden] { display: none; }
 .seg button {
   border: 0; background: transparent;
   padding: 7px 12px; border-radius: 999px;
