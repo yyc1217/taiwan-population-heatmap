@@ -1,0 +1,101 @@
+// Playing the year / month animation.
+import { rerender, syncControls } from './app.js';
+import { buildCompareButtons, openCompare } from './compare.js';
+import { val } from './constants.js';
+import { draw, drawLegend, gAreas } from './map.js';
+import { recOf } from './records.js';
+import { colorFn } from './scale.js';
+import { openList, selectArea } from './sheet.js';
+import { $, metric, state, tl } from './state.js';
+import { curFrame, ensureTimeline, frameLabel, tlFrames } from './timeline.js';
+import { writeHash } from './url.js';
+
+// keep the info card above the playback controls and legend while playing
+export function placeSheet() {
+  const h = tl.on ? $('timeline').offsetHeight + $('legend').offsetHeight : 0;
+  document.documentElement.style.setProperty('--sheet-bottom', `${h}px`);
+}
+
+export function updateFrameUI() {
+  placeSheet();
+  if (!tl.on) return;
+  writeHash();
+  const frames = tlFrames();
+  const [main, sub] = frameLabel(curFrame());
+  $('frame-main').textContent = main;
+  $('frame-sub').textContent = sub;
+  $('tl-slider').max = String(frames.length - 1);
+  $('tl-slider').value = String(tl.frame);
+  $('tl-slider').setAttribute('aria-valuetext', `${main} ${sub}`);
+  $('tl-toggle').textContent = tl.playing ? '❚❚' : '▶';
+  $('tl-toggle').setAttribute('aria-label', tl.playing ? '暫停' : '播放');
+}
+
+// repaint fills only (no geometry) for a new frame
+export function recolor() {
+  const color = colorFn();
+  const m = metric();
+  gAreas.selectAll('path.area').each(function (d) {
+    if (!d) return; // non-village land
+    const c = color(val(recOf(d.code), m));
+    this.setAttribute('fill', c ?? 'url(#nodata)');
+    this.classList.toggle('nodata', !c);
+  });
+  drawLegend(color);
+  updateFrameUI();
+  if (!$('sheet').hidden) {
+    if (state.selected) selectArea(state.selected, true);
+    else if ($('sheet-body').querySelector('.rank')) openList(true);
+    else if ($('sheet-body').querySelector('.cmp-table')) openCompare(true);
+  }
+}
+
+export const frameMs = () => (tl.step === 'year' ? 1200 : 300) / tl.speed;
+
+export function tlStop() {
+  const was = tl.playing;
+  tl.playing = false;
+  clearTimeout(tl.timer);
+  updateFrameUI();
+  if (was) buildCompareButtons();
+}
+
+export function tlTick() {
+  if (!tl.playing) return;
+  if (tl.frame >= tlFrames().length - 1) return tlStop();
+  tl.frame++;
+  recolor();
+  tl.timer = setTimeout(tlTick, frameMs());
+}
+
+export function tlPlay() {
+  if (tl.frame >= tlFrames().length - 1) tl.frame = 0;
+  tl.playing = true;
+  buildCompareButtons();
+  recolor();
+  tl.timer = setTimeout(tlTick, frameMs());
+}
+
+export async function tlOpen() {
+  $('loading').hidden = false;
+  try {
+    await ensureTimeline();
+  } catch (e) {
+    $('loading').textContent = `載入失敗：${e.message}`;
+    return;
+  }
+  $('loading').hidden = true;
+  tl.on = true;
+  tl.frame = 0;
+  syncControls();
+  draw();
+  tlPlay();
+}
+
+export function tlClose() {
+  tl.on = false;
+  tlStop();
+  $('frame-label').hidden = true;
+  placeSheet();
+  rerender();
+}

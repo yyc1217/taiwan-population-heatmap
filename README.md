@@ -71,6 +71,24 @@ npm run build
 
 預設會產生所有縣市的村里圖。若只想產生部分縣市，可修改 `scripts/build_data.py` 與 `scripts/build_geo.mjs` 裡的 `COUNTIES`。
 
+## 程式結構
+
+| 檔案 | 內容 |
+|---|---|
+| `src/main.js` | 進入點 |
+| `src/app.js` | 控制列、頁面切換、啟動 |
+| `src/state.js` | 共用狀態（頁面狀態、播放狀態、快取、`store`）與相關小工具 |
+| `src/constants.js` | 指標定義、離島小框、色階、幾何工具 |
+| `src/scale.js` | 色階上下限與配色 |
+| `src/records.js` | 各區域在目前期間／播放格／年齡結構下的數值與名稱 |
+| `src/map.js` | 地圖繪製、縮放、標籤、圖例、提示 |
+| `src/timeline.js`、`src/playback.js` | 播放用的時間序列與播放控制 |
+| `src/compare.js` | 與鄰近地區比較（＋／－ 按鈕、比較表） |
+| `src/sheet.js` | 資訊卡、走勢圖、排行、說明 |
+| `src/url.js` | 分享連結（地點、比較組合、設定） |
+| `scripts/` | 資料下載、檢查、處理與圖資、預覽圖 |
+| `tests/smoke.mjs` | 自動化測試 |
+
 ## 測試
 
 ```sh

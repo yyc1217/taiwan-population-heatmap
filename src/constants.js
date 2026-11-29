@@ -1,0 +1,91 @@
+// Fixed values and pure helpers: metric definitions, map insets, colour ramps, geometry helpers.
+import { geoArea, geoCentroid } from 'd3-geo';
+
+export const F = { ps: 0, pe: 1, nat: 2, soc: 3, adj: 4, g: 5, s: 6 };
+
+export const METRIC = { n: '人口增加數', g: '人口增長率', c: '社會增加數', s: '社會增加率', z: '自然增加數', x: '自然增加率', o: '65歲以上人口比例', y: '0–14歲人口比例' };
+
+// kind × unit -> metric; for the age structure (a) the "unit" picks the age group
+export const METRIC_OF = { p: { n: 'n', r: 'g' }, s: { n: 'c', r: 's' }, z: { n: 'z', r: 'x' }, a: { n: 'o', r: 'y' } };
+
+export const isCount = (m) => m === 'n' || m === 'c' || m === 'z';
+
+export const isAge = (m) => m === 'o' || m === 'y';
+
+// value of metric m for a packed record [ps, pe, nat, soc, adj, g, s] (age records: see ageRec)
+// z / x: natural increase (births − deaths, rec[2]) and its rate
+export const val = (rec, m) => {
+  if (rec == null) return null;
+  switch (m) {
+    case 'n': return rec[1] - rec[0] - rec[4];
+    case 'c': return rec[3];
+    case 'z': return rec[2];
+    case 'x': return rec[2] / rec[0];
+    case 'o': return rec[7];
+    case 'y': return rec[8];
+    default: return rec[F[m]];
+  }
+};
+
+// age record from [population, 65+, 0–14]: shaped like a period record so lists and ranks work
+export const ageRec = (a) => (a && a[0] > 0 ? [a[0], a[0], 0, 0, 0, 0, 0, a[1] / a[0], a[2] / a[0], a[1], a[2]] : null);
+
+export const INSETS = { '09007': '連江縣', '09020': '金門縣' };
+
+export const IN_MAIN = new Set(['09020060']);
+
+ // 烏坵鄉 sits far from Kinmen; draw it in place on the main map
+export const inInset = (code) => !IN_MAIN.has(code) && INSETS[code.slice(0, 5)];
+
+// Far-off towns drawn in an inset box on a county map
+export const COUNTY_INSETS = { '09020': { town: '09020060', label: '烏坵鄉' } };
+
+export const isVillageCode = (code) => /^\d+$/.test(code);
+
+// the largest polygon of a (Multi)Polygon feature, for label placement
+export function mainPart(f) {
+  if (f.geometry?.type !== 'MultiPolygon') return f;
+  let best = null, area = -1;
+  for (const coords of f.geometry.coordinates) {
+    const g = { type: 'Feature', geometry: { type: 'Polygon', coordinates: coords } };
+    const a = geoArea(g);
+    if (a > area) { area = a; best = g; }
+  }
+  return best;
+}
+
+// polygons to fit the view to: village polygons within 1.5° of the county's median centre,
+// so a remote islet (釣魚臺 in 頭城鎮大溪里) does not shrink the whole county
+export function fitShape(features) {
+  const polys = [];
+  for (const f of features) {
+    if (!isVillageCode(f.properties.code) || !f.geometry) continue;
+    const parts = f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates : f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : [];
+    for (const c of parts) {
+      const g = { type: 'Feature', geometry: { type: 'Polygon', coordinates: c } };
+      polys.push({ g, c: geoCentroid(g) });
+    }
+  }
+  const med = (i) => polys.map((p) => p.c[i]).sort((a, b) => a - b)[polys.length >> 1];
+  const [mx, my] = [med(0), med(1)];
+  return { type: 'FeatureCollection', features: polys.filter((p) => Math.hypot(p.c[0] - mx, p.c[1] - my) < 1.5).map((p) => p.g) };
+}
+
+// Taiwan main island + Penghu + Green Island / Orchid Island
+export const MAIN_EXTENT = { type: 'MultiPoint', coordinates: [[119.3, 21.88], [122.05, 25.32]] };
+
+// Diverging blue <-> red, neutral gray midpoint; equal steps per arm.
+// Extremes are darkest; near-zero recedes to the light surface.
+export const RAMPS = {
+  cold: ['#0e3d7e', '#1b64be', '#338ced', '#84b9f3', '#cce3fd'],
+  mid: '#efefef',
+  hot: ['#fdd5cf', '#f59a8a', '#e5574a', '#c0302a', '#7f1d1d'],
+};
+
+ // projection and +/- button groups of the last draw (for placing buttons on zoom)
+export const MAX_VILLAGES = 2500;
+
+// county / town maps keep clear of the +/- buttons around the edge (and the tools on the right)
+export const RING = 40, TOOLS = 64;
+
+export const DIRS = ['東', '東北', '北', '西北', '西', '西南', '南', '東南'];

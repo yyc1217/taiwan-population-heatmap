@@ -1,0 +1,219 @@
+// Controls, navigation and start-up.
+import { zoomIdentity } from 'd3-zoom';
+import { layerInfo, openCompare } from './compare.js';
+import { DIRS, METRIC } from './constants.js';
+import { draw, drawHighlight, placeLabels, svg, zoomer } from './map.js';
+import { placeSheet, recolor, tlClose, tlOpen, tlPlay, tlStop, updateFrameUI } from './playback.js';
+import { townNameOf } from './records.js';
+import { closeSheet, openAbout, openList, selectArea } from './sheet.js';
+import { $, base, cache, comparing, esc, getJSON, involvedCounties, metric, period, state, store, tl } from './state.js';
+import { curFrame, ensureTimeline, tlFrames } from './timeline.js';
+import { hashOf, readHash, writeHash } from './url.js';
+
+export function syncControls() {
+  for (const [id, key] of [['seg-kind', 'kind'], ['seg-unit', 'unit'], ['seg-base', 'base']]) {
+    for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.v === state[key]));
+  }
+  $('sel-period').value = String(state.period);
+  const ageMode = state.kind === 'a';
+  $('wrap-period').hidden = tl.on || ageMode;
+  $('btn-play').hidden = tl.on || ageMode;
+  $('seg-unit').querySelector('[data-v="n"]').textContent = ageMode ? '65歲以上' : '人數';
+  $('seg-unit').querySelector('[data-v="r"]').textContent = ageMode ? '0–14歲' : '比率';
+  $('timeline').hidden = !tl.on;
+  $('frame-label').hidden = !tl.on;
+  for (const [id, key] of [['seg-tlmode', 'mode'], ['seg-tlstep', 'step'], ['seg-tlspeed', 'speed']]) {
+    for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.v === String(tl[key])));
+  }
+  $('seg-base').hidden = !state.county;
+  $('seg-base').querySelector('[data-v="county"]').hidden = comparing();
+  $('seg-base').querySelector('[data-v="town"]').hidden = !state.town || comparing();
+  $('seg-base').querySelector('[data-v="compare"]').hidden = !comparing();
+  for (const b of $('seg-base').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.v === base()));
+  $('btn-cmp').hidden = !comparing();
+  $('wrap-county').hidden = !!state.county;
+  $('sel-county').value = '';
+  $('wrap-town').hidden = !state.county;
+  if (state.county) {
+    const towns = Object.keys(store.TOWNS).filter((t) => t.startsWith(state.county)).sort();
+    $('sel-town').innerHTML = `<option value="">選擇鄉鎮市區…</option>${towns.map((t) => `<option value="${t}">${esc(store.TOWNS[t].n.slice(3))}</option>`).join('')}`;
+    $('sel-town').value = state.town ?? '';
+  }
+  const c = $('crumbs');
+  const cname = state.county ? store.META.counties[state.county].name : '';
+  if (!state.county) {
+    c.innerHTML = `<span class="cur">台灣人口熱圖</span>`;
+  } else if (!state.town) {
+    c.innerHTML = `<a href="${hashOf()}">全國</a><span class="sep">›</span><span class="cur">${esc(cname)}</span>`;
+  } else {
+    c.innerHTML = `<a href="${hashOf()}">全國</a><span class="sep">›</span><a href="${hashOf(state.county)}">${esc(cname)}</a><span class="sep">›</span><span class="cur">${esc(townNameOf(state.town).slice(3))}</span>`;
+  }
+  if (comparing()) {
+    const n = {};
+    for (const L of layerInfo()) n[L.d] = L.k;
+    const txt = Object.entries(n).map(([d, k]) => `${DIRS[d]}${k > 1 ? `×${k}` : ''}`).join('、');
+    const full = layerInfo().map((L) => `${L.label}：${L.names}`).join('\n');
+    c.innerHTML += `<span class="plus" title="${esc(full)}">＋${esc(txt)}</span>`;
+  }
+  const where = state.town ? `${townNameOf(state.town)}各里` : state.county ? `${cname}各里` : '全國鄉鎮市區';
+  svg.attr('aria-label', `${where}${METRIC[metric()]}熱圖，${period().label}`);
+}
+
+export async function go() {
+  readHash();
+  $('loading').hidden = false;
+  try {
+    if (state.county) {
+      await Promise.all(involvedCounties().filter((cc) => !cache[cc]).map(async (cc) => {
+        const [geo, data] = await Promise.all([getJSON(`geo/village-${cc}.json`), getJSON(`data/village/${cc}.json`)]);
+        cache[cc] = { geo, data };
+      }));
+    }
+    if (store.pendingTl || tl.on) await ensureTimeline();
+  } catch (e) {
+    $('loading').textContent = `載入失敗：${e.message}`;
+    return;
+  }
+  $('loading').hidden = true;
+  // the URL says whether playback is open (and at which frame); it opens paused
+  if (state.kind === 'a') store.pendingTl = null;
+  if (store.pendingTl) {
+    // navigating while playing keeps playing; a shared link opens paused at its frame
+    const same = tl.playing && store.pendingTl.mode === tl.mode && store.pendingTl.step === tl.step;
+    if (!same) {
+      if (tl.playing) tlStop();
+      Object.assign(tl, store.pendingTl, { on: true });
+      tl.frame = Math.min(tl.frame, tlFrames().length - 1);
+    }
+  } else if (tl.on) {
+    tl.on = false; // before tlStop(), which would otherwise write the playback back into the URL
+    tlStop();
+    $('frame-label').hidden = true;
+    placeSheet();
+  }
+  state.selected = null;
+  $('sheet').hidden = true;
+  syncControls();
+  writeHash();
+  store.transform = zoomIdentity;
+  svg.call(zoomer.transform, zoomIdentity);
+  draw();
+  if (tl.on) updateFrameUI();
+  if (store.pendingToast) { showToast(store.pendingToast); store.pendingToast = null; }
+}
+
+export let toastTimer;
+
+export function showToast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 3500);
+}
+
+export function rerender() {
+  syncControls();
+  writeHash();
+  draw();
+  if (!$('sheet').hidden) {
+    if (state.selected) selectArea(state.selected);
+    else if ($('sheet-body').querySelector('.rank')) openList();
+    else if ($('sheet-body').querySelector('.cmp-table')) openCompare();
+  }
+}
+
+export async function init() {
+  [store.META, store.TOWNS, cache.nation] = await Promise.all([getJSON('data/meta.json'), getJSON('data/towns.json'), getJSON('geo/towns.json')]);
+  // default period: 近 5 年 (falls back to the first period if the data is too short)
+  state.period = Math.max(0, store.META.periods.findIndex((p) => p.id === '5y'));
+  $('sel-period').innerHTML = store.META.periods.map((p, i) => `<option value="${i}">${esc(p.label)}</option>`).join('');
+
+  for (const [id, key] of [['seg-kind', 'kind'], ['seg-unit', 'unit']]) {
+    $(id).addEventListener('click', (e) => {
+      const v = e.target.closest('button')?.dataset.v;
+      if (!v || v === state[key]) return;
+      state[key] = v;
+      // the age structure is a single month: leave playback
+      if (state.kind === 'a' && tl.on) { tl.on = false; tlStop(); $('frame-label').hidden = true; placeSheet(); }
+      rerender();
+    });
+  }
+  $('seg-base').addEventListener('click', (e) => {
+    const v = e.target.closest('button')?.dataset.v;
+    if (v && v !== state.base) { state.base = v; rerender(); }
+  });
+  // county picker: north to south, roughly as people list them
+  const ORDER = ['63000', '65000', '10017', '68000', '10004', '10018', '10005', '66000', '10007', '10008', '10009', '10010', '10020', '67000', '64000', '10013', '10002', '10015', '10014', '10016', '09020', '09007'];
+  const ccs = [...ORDER.filter((c) => store.META.villageCounties.includes(c)), ...store.META.villageCounties.filter((c) => !ORDER.includes(c))];
+  $('sel-county').innerHTML = `<option value="">選擇縣市…</option>${ccs.map((c) => `<option value="${c}">${esc(store.META.counties[c].name)}</option>`).join('')}`;
+  $('sel-county').addEventListener('change', (e) => { if (e.target.value) location.hash = hashOf(e.target.value); });
+  $('sel-town').addEventListener('change', (e) => { location.hash = hashOf(e.target.value || state.county); });
+  $('sel-period').addEventListener('change', (e) => { state.period = +e.target.value; rerender(); });
+  $('sheet-close').addEventListener('click', closeSheet);
+  $('sheet-body').addEventListener('click', (e) => {
+    const goBtn = e.target.closest('[data-go]');
+    if (goBtn) { location.hash = hashOf(goBtn.dataset.go); return; }
+    const li = e.target.closest('li[data-code]');
+    if (li) {
+      selectArea(li.dataset.code);
+      return;
+    }
+    const s = e.target.closest('#seg-sort button');
+    if (s) { state.sort = s.dataset.v; openList(); }
+  });
+  const syncLabelsBtn = () => {
+    $('btn-labels').setAttribute('aria-pressed', String(state.labels));
+    $('btn-labels').setAttribute('aria-label', state.labels ? '隱藏地名' : '顯示地名');
+  };
+  syncLabelsBtn();
+  $('btn-labels').addEventListener('click', () => {
+    state.labels = !state.labels;
+    try { localStorage.setItem('labels', state.labels ? '1' : '0'); } catch {}
+    syncLabelsBtn();
+    placeLabels();
+  });
+  $('btn-play').addEventListener('click', tlOpen);
+  $('tl-close').addEventListener('click', tlClose);
+  $('tl-toggle').addEventListener('click', () => (tl.playing ? tlStop() : tlPlay()));
+  $('tl-slider').addEventListener('input', (e) => {
+    tl.frame = +e.target.value; // read before tlStop(), which redraws the slider from tl.frame
+    tlStop();
+    recolor();
+  });
+  $('seg-tlmode').addEventListener('click', (e) => {
+    const v = e.target.closest('button')?.dataset.v;
+    if (v && v !== tl.mode) { tl.mode = v; syncControls(); recolor(); }
+  });
+  $('seg-tlstep').addEventListener('click', (e) => {
+    const v = e.target.closest('button')?.dataset.v;
+    if (!v || v === tl.step) return;
+    const month = curFrame()[0]; // stay at (about) the same point in time
+    tl.step = v;
+    const frames = tlFrames();
+    const j = frames.findIndex(([k]) => k >= month);
+    tl.frame = j < 0 ? frames.length - 1 : j;
+    syncControls();
+    recolor();
+  });
+  $('seg-tlspeed').addEventListener('click', (e) => {
+    const v = e.target.closest('button')?.dataset.v;
+    if (v) { tl.speed = +v; syncControls(); }
+  });
+  $('btn-list').addEventListener('click', () => { state.selected = null; drawHighlight(); openList(); });
+  $('btn-cmp').addEventListener('click', async () => {
+    state.selected = null;
+    drawHighlight();
+    if (tl.on) await ensureTimeline();
+    openCompare();
+  });
+  $('btn-about').addEventListener('click', openAbout);
+  $('btn-zoom-in').addEventListener('click', () => svg.call(zoomer.scaleBy, 1.6));
+  $('btn-zoom-out').addEventListener('click', () => svg.call(zoomer.scaleBy, 1 / 1.6));
+  $('btn-zoom-reset').addEventListener('click', () => svg.call(zoomer.transform, zoomIdentity));
+  svg.on('click', () => { if (state.selected) closeSheet(); });
+  addEventListener('hashchange', go);
+  let t;
+  addEventListener('resize', () => { clearTimeout(t); t = setTimeout(draw, 150); });
+  await go();
+}
