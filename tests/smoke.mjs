@@ -1,0 +1,172 @@
+// Smoke tests: drive the built site in a phone-sized Chromium and check the main features.
+//   npm run build && npm test           (starts `vite preview` on dist/)
+//   BASE_URL=https://… npm test         (tests an already running / deployed site)
+// Exits with status 1 if any check fails. Run in CI before deploying (pages.yml).
+import { spawn } from 'node:child_process';
+import { chromium, devices } from 'playwright';
+
+const failures = [];
+let passed = 0;
+function check(name, ok, detail = '') {
+  if (ok) passed++;
+  else failures.push(`${name}${detail ? ` — ${detail}` : ''}`);
+  console.log(`${ok ? '✓' : '✗'} ${name}${!ok && detail ? ` — ${detail}` : ''}`);
+}
+
+async function startPreview() {
+  // own process group, so the whole npx -> vite tree can be stopped at the end
+  const proc = spawn('npx', ['vite', 'preview', '--port', '4173', '--strictPort'], { stdio: ['ignore', 'pipe', 'inherit'], detached: true });
+  await new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('vite preview did not start')), 30000);
+    proc.stdout.on('data', (d) => { if (String(d).includes('4173')) { clearTimeout(t); resolve(); } });
+    proc.on('exit', (c) => reject(new Error(`vite preview exited (${c})`)));
+  });
+  return proc;
+}
+
+const preview = process.env.BASE_URL ? null : await startPreview();
+const BASE = process.env.BASE_URL ?? 'http://localhost:4173/';
+// use the system Chromium when one is provided (e.g. a preinstalled browser)
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+const errors = [];
+
+async function newPage() {
+  const page = await (await browser.newContext({ ...devices['Pixel 7'] })).newPage();
+  page.setDefaultTimeout(10000); // fail fast instead of hanging on a missing element
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  return page;
+}
+const settle = (page, ms = 1200) => page.waitForTimeout(ms);
+const text = (page, sel) => page.textContent(sel).then((t) => (t ?? '').trim());
+// tap the centre of the largest coloured area (avoids islets, buttons and the sheet)
+async function tapBiggest(page) {
+  const pt = await page.$$eval('#map path.area:not(.off)', (ps) => {
+    let best = null;
+    for (const el of ps) {
+      const r = el.getBoundingClientRect();
+      const a = r.width * r.height;
+      if (r.top > 120 && r.bottom < innerHeight - 160 && (!best || a > best.a)) best = { a, x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    }
+    return best;
+  });
+  await page.mouse.click(pt.x, pt.y);
+}
+
+try {
+  const page = await newPage();
+
+  // --- national map
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+  check('national map draws 368 towns', (await page.locator('#map path.area').count()) === 368);
+  check('legend shows the default metric and period', (await text(page, '#legend .ends')).startsWith('人口增加數・近 5 年'));
+  check('page is not wider than the phone', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+
+  // --- national -> county -> town -> village card
+  await page.selectOption('#sel-county', '68000');
+  await settle(page);
+  check('county picker opens 桃園市', (await text(page, '#crumbs')).includes('桃園市'));
+  check('county map draws its villages', (await page.locator('#map path.area:not(.off)').count()) > 400);
+  await tapBiggest(page);
+  await settle(page);
+  check('tapping a village opens its town page', (await page.evaluate(() => location.hash)).match(/^#68000\d{3}\?/) !== null);
+  check('town page has a three-level breadcrumb', (await page.locator('#crumbs a').count()) === 2);
+  await tapBiggest(page);
+  await settle(page, 1500);
+  check('tapping a village on a town page opens its card', await page.isVisible('#sheet'));
+  check('village card shows the population trend chart', (await page.locator('#sheet-body .trend svg').count()) === 1);
+  await page.click('#sheet-close');
+
+  // --- metrics and baselines
+  await page.click('#seg-kind button[data-v="s"]');
+  await page.click('#seg-unit button[data-v="r"]');
+  check('metric toggles switch the legend', (await text(page, '#legend .ends')).startsWith('社會增加率'));
+  await page.click('#seg-base button[data-v="town"]');
+  check('town baseline is available on town pages', (await text(page, '#legend .ends')).includes('區各里基準'));
+  await page.click('#seg-kind button[data-v="p"]');
+  await page.click('#seg-unit button[data-v="n"]');
+  await page.click('#seg-base button[data-v="national"]');
+
+  // --- name labels toggle
+  const before = await page.locator('#map text.label:not([display="none"])').count();
+  await page.click('#btn-labels');
+  const after = await page.locator('#map text.label:not([display="none"])').count();
+  await page.click('#btn-labels');
+  check('name toggle hides map labels', before > 0 && after === 0, `${before} → ${after}`);
+
+  // --- ranking list
+  await page.click('#btn-list');
+  await settle(page, 300);
+  check('ranking list lists villages', (await page.locator('.rank li').count()) > 5);
+  await page.click('#sheet-close');
+
+  // --- comparison with neighbours
+  await page.goto(`${BASE}#68000`, { waitUntil: 'networkidle' });
+  await page.reload({ waitUntil: 'networkidle' });
+  await settle(page, 500);
+  const adds = await page.locator('.cmp-btn.add').count();
+  check('county page shows + buttons for neighbours', adds >= 3, `${adds}`);
+  await page.locator('.cmp-btn.add').first().click();
+  await settle(page, 1500);
+  check('+ adds a comparison layer', (await page.locator('.cmp-btn.remove').count()) === 1 && (await page.evaluate(() => location.hash)).startsWith('#68000+'));
+  await page.locator('.cmp-btn.add').first().click();
+  await settle(page, 1500);
+  const overlaps = await page.evaluate(() => {
+    const rs = [...document.querySelectorAll('.cmp-btn')].map((e) => e.getBoundingClientRect());
+    let n = 0;
+    for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {
+      const a = rs[i], b = rs[j];
+      if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) n++;
+    }
+    return n;
+  });
+  check('compare buttons do not overlap', overlaps === 0, `${overlaps} overlaps`);
+  await page.click('#btn-cmp');
+  await settle(page, 400);
+  check('comparison table lists the county and each layer', (await page.locator('.cmp-table tbody tr').count()) === 3);
+  await page.click('#sheet-close');
+  await page.locator('.cmp-btn.remove').first().click();
+  await settle(page, 1500);
+  check('− removes layers', (await page.locator('.cmp-btn.remove').count()) <= 1);
+
+  // --- playback
+  await page.click('#btn-play');
+  await settle(page, 2800);
+  const frame = await text(page, '#frame-main');
+  check('playback advances frames', frame !== '' && frame !== '107年底', frame);
+  await page.click('#tl-toggle');
+  await page.$eval('#tl-slider', (el) => { el.value = '0'; el.dispatchEvent(new Event('input')); });
+  check('slider scrubs to the first frame', (await text(page, '#frame-main')) === '107年底');
+  await page.click('#seg-tlstep button[data-v="month"]');
+  check('month steps switch the frame label', (await text(page, '#frame-main')).match(/^\d+年\d+月$/) !== null);
+
+  // --- shared URL restores settings and playback
+  const shared = page.url();
+  const other = await newPage();
+  await other.goto(shared, { waitUntil: 'networkidle' });
+  await settle(other, 1500);
+  check('shared link restores playback and frame', !(await other.isHidden('#timeline')) && (await text(other, '#frame-main')) === (await text(page, '#frame-main')));
+  await page.click('#tl-close');
+  check('closing playback restores the period view', await page.isVisible('#sel-period'));
+
+  // --- old style link opens with defaults
+  await other.goto(`${BASE}#68000020`, { waitUntil: 'networkidle' });
+  await other.reload({ waitUntil: 'networkidle' });
+  check('plain #town link opens the town with defaults', (await text(other, '#crumbs')).includes('中壢區') && (await text(other, '#legend .ends')).startsWith('人口增加數・近 5 年'));
+
+  check('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+} catch (e) {
+  check('test run completed', false, e.message);
+} finally {
+  await browser.close();
+  if (preview) {
+    try { process.kill(-preview.pid); } catch { /* already gone */ }
+  }
+}
+
+console.log(`\n${passed} passed, ${failures.length} failed`);
+if (failures.length) {
+  console.log(failures.map((f) => `  ✗ ${f}`).join('\n'));
+  process.exit(1);
+}
+process.exit(0);

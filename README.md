@@ -67,6 +67,15 @@ npm run build
 
 預設會產生所有縣市的村里圖。若只想產生部分縣市，可修改 `scripts/build_data.py` 與 `scripts/build_geo.mjs` 裡的 `COUNTIES`。
 
+## 測試
+
+```sh
+npm run build && npm test          # 啟動 vite preview，用手機尺寸的瀏覽器跑主要功能
+BASE_URL=https://yyc1217.github.io/taiwan-population-heatmap/ npm test   # 測正式網站
+```
+
+`tests/smoke.mjs` 會檢查全國／縣市／鄉鎮市區三層的瀏覽、資訊卡與走勢圖、指標與色階切換、地名開關、排行、鄰近比較、播放、分享連結，以及畫面寬度與主控台錯誤。部署流程會先跑這些測試，失敗就不會部署。
+
 ## 部署
 
 推送到 `main` 後，`.github/workflows/pages.yml` 會建置並部署到 GitHub Pages。第一次使用時，要先到 repo 的 Settings → Pages 把 Source 設為「GitHub Actions」。
