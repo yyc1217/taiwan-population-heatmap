@@ -3,7 +3,7 @@ import { select } from 'd3-selection';
 import { zoom as d3zoom, zoomIdentity } from 'd3-zoom';
 import { geoArea, geoCentroid, geoMercator, geoPath } from 'd3-geo';
 import { interpolateLab, piecewise } from 'd3-interpolate';
-import { feature, mesh } from 'topojson-client';
+import { feature, merge, mesh, neighbors } from 'topojson-client';
 
 // ---------- constants ----------
 const F = { ps: 0, pe: 1, nat: 2, soc: 3, adj: 4, g: 5, s: 6 };
@@ -63,6 +63,7 @@ const RAMPS = {
 const state = {
   county: null, // null = national view, else county code e.g. "68000"
   town: null, // town code e.g. "68000020" when viewing one town's villages
+  extra: [], // town codes added for comparison (neighbouring towns, possibly in other counties)
   kind: 'p', // p: 人口, s: 社會
   unit: 'n', // n: 人數, r: 比率
   period: 0,
@@ -81,6 +82,8 @@ const tlCache = {}; // decoded monthly series: 'towns' (national) or county code
 const scaleCache = {};
 let transform = zoomIdentity;
 let currentFeatures = [];
+let cmpView = null; // projection and +/- button groups of the last draw (for placing buttons on zoom)
+const MAX_VILLAGES = 2500; // cap on villages drawn at once while comparing
 
 // ---------- dom ----------
 const $ = (id) => document.getElementById(id);
@@ -103,6 +106,7 @@ const zoomer = d3zoom()
     transform = ev.transform;
     root.attr('transform', transform);
     placeLabels();
+    placeCompareButtons();
   });
 svg.call(zoomer).on('dblclick.zoom', null);
 
@@ -123,7 +127,32 @@ const rocLabel = (ym) => `${+ym.slice(0, -2)}年${+ym.slice(-2)}月`;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 const townOf = (code) => code.slice(0, 8);
-const base = () => (state.base === 'town' && !state.town ? 'county' : state.base);
+const ccOf = (code) => code.slice(0, 5);
+const comparing = () => !!state.county && state.extra.length > 0;
+// colour-scale baseline in effect: while comparing, county/town baselines become the compared area
+function base() {
+  const b = state.base;
+  if (comparing()) return b === 'national' ? 'national' : 'compare';
+  if (b === 'compare') return 'county';
+  if (b === 'town' && !state.town) return 'county';
+  return b;
+}
+// counties whose villages are on screen, and the towns shown
+const involvedCounties = () => [...new Set([state.county, ...state.extra.map(ccOf)])];
+function shownTowns() {
+  const s = new Set(state.extra);
+  if (state.town) s.add(state.town);
+  else for (const t of Object.keys(TOWNS)) if (t.startsWith(state.county)) s.add(t);
+  return s;
+}
+const dataOf = (code) => cache[ccOf(code)]?.data[code];
+// villages on screen (county / town views), as [code, data]
+function shownVillages() {
+  const towns = shownTowns();
+  const out = [];
+  for (const cc of involvedCounties()) for (const [c, d] of Object.entries(cache[cc]?.data ?? {})) if (towns.has(townOf(c))) out.push([c, d]);
+  return out;
+}
 
 // 5th / 95th percentile, as build_data.py computes them for the national and county scales
 function pct(vals, q) {
@@ -136,10 +165,10 @@ function currentScale() {
   if (tl.on) return tlScale();
   const pid = period().id;
   if (!state.county) return META.scales.town[pid][metric()];
-  if (base() === 'town') {
+  if (base() === 'town' || base() === 'compare') {
     const m = metric();
-    const vals = Object.entries(cache[state.county].data)
-      .filter(([c, d]) => townOf(c) === state.town && d.v[state.period] && d.v[state.period][0] >= 200)
+    const vals = shownVillages()
+      .filter(([, d]) => d.v[state.period] && d.v[state.period][0] >= 200)
       .map(([, d]) => val(d.v[state.period], m))
       .sort((a, b) => a - b);
     return { lo: pct(vals, 0.05), hi: pct(vals, 0.95) };
@@ -185,11 +214,11 @@ const recOf = (code) => {
     return tlRec(se, m, tlBase(se, q));
   }
   if (!state.county) return TOWNS[code]?.v[state.period] ?? null;
-  return cache[state.county]?.data[code]?.v[state.period] ?? null;
+  return dataOf(code)?.v[state.period] ?? null;
 };
 const nameOf = (code, f) => {
   if (!state.county) return TOWNS[code]?.n ?? f?.properties.name ?? code;
-  const d = cache[state.county]?.data[code];
+  const d = dataOf(code);
   return d ? `${d.n}` : (f?.properties.name ?? code);
 };
 const townNameOf = (tcode) => TOWNS[tcode]?.n ?? '';
@@ -217,16 +246,17 @@ function decodeSeries(e) {
 
 async function ensureTimeline() {
   if (!TLMETA) TLMETA = await getJSON('data/timeline/meta.json');
-  const key = state.county ?? 'towns';
-  if (!tlCache[key]) {
+  // national towns are also needed for the comparison table
+  const keys = !state.county ? ['towns'] : [...involvedCounties(), ...(comparing() ? ['towns'] : [])];
+  await Promise.all(keys.filter((k) => !tlCache[k]).map(async (key) => {
     const raw = await getJSON(`data/timeline/${key}.json`);
     const out = {};
     for (const [c, e] of Object.entries(raw)) if (e) out[c] = decodeSeries(e);
     tlCache[key] = out;
-  }
+  }));
 }
 
-const seriesOf = (code) => tlCache[state.county ?? 'towns']?.[code];
+const seriesOf = (code) => (state.county ? tlCache[ccOf(code)] : tlCache.towns)?.[code];
 
 // frames as [month index, previous frame's month index]; must match build_timeline.py
 const framesCache = {};
@@ -259,9 +289,11 @@ function tlScale() {
   const m = metric();
   if (!state.county) return TLMETA.scales.town[tl.mode][tl.step][m];
   if (base() === 'national') return TLMETA.scales.village[tl.mode][tl.step][m];
-  const key = [state.county, base() === 'town' ? state.town : '', tl.mode, tl.step, m].join('|');
+  const key = [state.county, base(), base() === 'county' ? '' : [...shownTowns()].sort().join(','), tl.mode, tl.step, m].join('|');
   if (scaleCache[key]) return scaleCache[key];
-  const sers = Object.entries(tlCache[state.county]).filter(([c]) => base() !== 'town' || townOf(c) === state.town).map(([, se]) => se);
+  const sers = base() === 'county'
+    ? Object.values(tlCache[state.county])
+    : shownVillages().map(([c]) => seriesOf(c)).filter(Boolean);
   const frames = tl.mode === 'cum' ? [tlFrames().at(-1)] : tlFrames();
   const vals = [];
   for (const [fm, q] of frames) for (const se of sers) {
@@ -301,6 +333,7 @@ function draw() {
   let outlines = []; // [{geom, path}]
   let labels = []; // [{text, xy}]
 
+  cmpView = null;
   if (!state.county) {
     const topo = cache.nation.topo;
     const towns = feature(topo, topo.objects.pdmaptw).features;
@@ -327,12 +360,45 @@ function draw() {
     const counties = feature(topo, topo.objects.county).features.filter((f) => !INSETS[f.properties.code]);
     const pth = geoPath(pMain);
     labels = counties.map((f) => ({ text: f.properties.name.replace(/[市縣]$/, ''), xy: pth.centroid(mainPart(f)), area: pth.area(f), minK: 0 }));
+  } else if (comparing()) {
+    // several towns / partial counties side by side: every involved county's villages on one projection
+    const towns = shownTowns();
+    const shownT = (g) => g && towns.has(g.properties.code);
+    const vills = [];
+    const topos = involvedCounties().map((cc) => cache[cc].geo.topo);
+    for (const topo of topos) for (const f of feature(topo, topo.objects.pdmaptw).features) if (towns.has(townOf(f.properties.code))) vills.push(f);
+    const pad = 16;
+    const proj = geoMercator().fitExtent([[pad, pad], [w - pad, h - pad]], fitShape(vills));
+    const path = geoPath(proj);
+    groups = [{ features: vills, path }];
+    for (const topo of topos) {
+      const tg = topo.objects.town;
+      outlines.push({ geom: mesh(topo, tg, (a, b) => shownT(a) || shownT(b)), path });
+      // whole units: the primary county / town solid, added groups dashed (county level: partial counties)
+      const own = tg.geometries.filter((g) => shownT(g) && (state.town ? g.properties.code === state.town : ccOf(g.properties.code) === state.county));
+      const added = tg.geometries.filter((g) => shownT(g) && !own.includes(g));
+      if (own.length) outlines.push({ geom: merge(topo, own), path, cls: 'unit' });
+      if (added.length && !state.town) outlines.push({ geom: merge(topo, added), path, cls: 'unit partial' });
+      if (added.length && state.town) outlines.push({ geom: merge(topo, added), path, cls: 'unit' });
+      if (!state.town) {
+        for (const f of feature(topo, tg).features.filter((f) => towns.has(f.properties.code))) {
+          labels.push({ text: f.properties.name.slice(3), xy: path.centroid(mainPart(f)), area: path.area(f), minK: 0 });
+        }
+      }
+    }
+    if (state.town) {
+      labels = vills
+        .filter((f) => dataOf(f.properties.code))
+        .map((f) => ({ text: dataOf(f.properties.code).n, xy: path.centroid(mainPart(f)), area: path.area(f), minK: 0 }));
+    }
+    cmpView = { proj };
   } else if (state.town) {
     const { topo } = cache[state.county].geo;
     const vills = feature(topo, topo.objects.pdmaptw).features.filter((f) => townOf(f.properties.code) === state.town);
     const pad = 16;
     const proj = geoMercator().fitExtent([[pad, pad], [w - pad, h - pad]], fitShape(vills));
     const path = geoPath(proj);
+    cmpView = { proj };
     groups = [{ features: vills, path }];
     const townF = feature(topo, topo.objects.town).features.filter((f) => f.properties.code === state.town);
     outlines.push({ geom: { type: 'FeatureCollection', features: townF }, path });
@@ -350,6 +416,7 @@ function draw() {
     const pad = 16;
     const proj = geoMercator().fitExtent([[pad, pad], [w - pad, h - pad]], fitShape(mainV));
     const path = geoPath(proj);
+    cmpView = { proj };
     groups = [{ features: mainV, path }];
     const mainTowns = towns.filter((f) => !inInsetTown(f.properties.code));
     outlines.push({ geom: mesh(topo, topo.objects.town, (a, b) => a !== b || !inInsetTown(a.properties.code)), path });
@@ -401,8 +468,8 @@ function draw() {
     }
   }
   svg.attr('data-level', state.town ? 'town' : state.county ? 'county' : 'nation');
-  for (const o of outlines) gOutline.append('path').attr('class', 'outline-halo').attr('d', o.path(o.geom));
-  for (const o of outlines) gOutline.append('path').attr('class', 'outline').attr('d', o.path(o.geom));
+  for (const o of outlines) gOutline.append('path').attr('class', `outline-halo ${o.cls ?? ''}`).attr('d', o.path(o.geom));
+  for (const o of outlines) gOutline.append('path').attr('class', `outline ${o.cls ?? ''}`).attr('d', o.path(o.geom));
 
   gLabels
     .selectAll('text')
@@ -413,6 +480,7 @@ function draw() {
   placeLabels();
   drawHighlight();
   drawLegend(color);
+  buildCompareButtons();
 }
 
 // place labels at the zoomed position; where two collide, keep the larger area's label
@@ -444,7 +512,7 @@ function drawLegend(color) {
   for (let i = 0; i <= 10; i++) stops.push(`${color.coldI(i / 10)} ${i * 5}%`);
   for (let i = 0; i <= 10; i++) stops.push(`${color.hotI(i / 10)} ${50 + i * 5}%`);
   const unit = state.county ? '里' : '鄉鎮市區';
-  const baseTxt = !state.county ? '全國鄉鎮市區' : base() === 'national' ? '全國各里' : base() === 'town' ? `${townNameOf(state.town).slice(3)}各里` : `${META.counties[state.county].name}各里`;
+  const baseTxt = !state.county ? '全國鄉鎮市區' : base() === 'national' ? '全國各里' : base() === 'compare' ? '比較範圍各里' : base() === 'town' ? `${townNameOf(state.town).slice(3)}各里` : `${META.counties[state.county].name}各里`;
   $('legend').innerHTML = `
     <div class="scale">
       <div class="ends">${esc(METRIC[metric()])}・${tl.on ? (tl.mode === 'cum' ? '累計' : tl.step === 'year' ? '每年' : '每月') : esc(period().label)}・${esc(baseTxt)}基準</div>
@@ -468,8 +536,177 @@ function showTip(ev, code, f) {
 
 function fullName(code, f) {
   if (!state.county) return nameOf(code, f);
-  const d = cache[state.county]?.data[code];
-  return d ? `${townNameOf(d.t).slice(3)} ${d.n}` : (f?.properties.name ?? code);
+  const d = dataOf(code);
+  if (!d) return f?.properties.name ?? code;
+  const tn = townNameOf(townOf(code));
+  return `${ccOf(code) === state.county ? tn.slice(3) : tn} ${d.n}`; // other counties keep the county name
+}
+
+// ---------- comparison with neighbours ----------
+const DIRS = ['東', '東北', '北', '西北', '西', '西南', '南', '東南'];
+let NB = null;
+// town adjacency (shared borders) and centroids from the national town map
+function nbInfo() {
+  if (NB) return NB;
+  const topo = cache.nation.topo;
+  const geoms = topo.objects.pdmaptw.geometries;
+  const nbs = neighbors(geoms);
+  const feats = feature(topo, topo.objects.pdmaptw).features;
+  const idx = {}, adj = {}, cent = {};
+  geoms.forEach((g, i) => { idx[g.properties.code] = i; });
+  geoms.forEach((g, i) => {
+    adj[g.properties.code] = nbs[i].map((j) => geoms[j].properties.code);
+    cent[g.properties.code] = geoCentroid(mainPart(feats[i]));
+  });
+  const ccent = {};
+  for (const f of feature(topo, topo.objects.county).features) ccent[f.properties.code] = geoCentroid(mainPart(f));
+  return (NB = { adj, cent, ccent });
+}
+// 8-way compass direction of a point seen from the primary area's centre
+function dirOf([lon, lat]) {
+  const nb = nbInfo();
+  const [lon0, lat0] = state.town ? nb.cent[state.town] : nb.ccent[state.county];
+  const a = Math.atan2(lat - lat0, (lon - lon0) * Math.cos((lat0 * Math.PI) / 180));
+  return ((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8;
+}
+const shortTown = (t) => (ccOf(t) === state.county ? TOWNS[t].n.slice(3) : TOWNS[t].n);
+// group key: a single town on town pages; county + direction on county pages
+function groupOf(t) {
+  if (state.town) return { key: t, label: shortTown(t), short: shortTown(t) };
+  const d = dirOf(nbInfo().cent[t]);
+  const cn = META.counties[ccOf(t)].name;
+  return { key: `${ccOf(t)}-${d}`, label: `${cn}・${DIRS[d]}`, short: `${cn.replace(/[市縣]$/, '')}・${DIRS[d]}` };
+}
+const villagesIn = (towns) => towns.reduce((n, t) => n + (TOWNS[t]?.k ?? 0), 0);
+
+function buildCompareButtons() {
+  const layer = $('cmp-layer');
+  layer.innerHTML = '';
+  if (!state.county || !cmpView || tl.on && tl.playing) { cmpView && (cmpView.buttons = []); return; }
+  const nb = nbInfo();
+  const shown = shownTowns();
+  const addable = new Map(), removable = new Map();
+  for (const t of shown) for (const n of nb.adj[t] ?? []) {
+    if (shown.has(n) || !TOWNS[n] || !META.villageCounties.includes(ccOf(n))) continue;
+    const g = groupOf(n);
+    if (!addable.has(g.key)) addable.set(g.key, { ...g, towns: [] });
+    if (!addable.get(g.key).towns.includes(n)) addable.get(g.key).towns.push(n);
+  }
+  for (const t of state.extra) {
+    const g = groupOf(t);
+    if (!removable.has(g.key)) removable.set(g.key, { ...g, towns: [] });
+    removable.get(g.key).towns.push(t);
+  }
+  const used = villagesIn([...shown]);
+  const buttons = [];
+  for (const g of addable.values()) {
+    const over = used + villagesIn(g.towns) > MAX_VILLAGES;
+    const text = state.town ? `＋${g.short}` : `＋${g.short}（${g.towns.length}區）`;
+    buttons.push({ kind: 'add', g, text, over, at: centreOf(g.towns) });
+  }
+  for (const g of removable.values()) buttons.push({ kind: 'remove', g, text: `－${g.short}`, at: centreOf(g.towns) });
+  for (const b of buttons) {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = `cmp-btn ${b.kind}`;
+    el.textContent = b.text;
+    if (b.over) { el.disabled = true; el.title = '同時顯示的里太多，請先移除其他區域'; }
+    el.setAttribute('aria-label', b.kind === 'add' ? `加入比較：${b.g.towns.map((t) => TOWNS[t].n).join('、')}` : `移除比較：${b.g.label}`);
+    el.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const extra = b.kind === 'add' ? [...state.extra, ...b.g.towns] : state.extra.filter((t) => !b.g.towns.includes(t));
+      location.hash = hashOf(state.town ?? state.county, extra);
+    });
+    layer.appendChild(el);
+    b.el = el;
+  }
+  cmpView.buttons = buttons;
+  placeCompareButtons();
+}
+const centreOf = (towns) => {
+  const cs = towns.map((t) => nbInfo().cent[t]);
+  return [cs.reduce((s, c) => s + c[0], 0) / cs.length, cs.reduce((s, c) => s + c[1], 0) / cs.length];
+};
+
+// '+' buttons sit on the map edge in the direction of their neighbour; '−' on the added area
+function placeCompareButtons() {
+  if (!cmpView?.buttons?.length) return;
+  const [w, h] = size();
+  const box = [10, 10, w - 64, h - 10]; // keep clear of the zoom / list buttons on the right
+  const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
+  const placed = [];
+  const hit = (x, y, bw, bh) => placed.some((p) => Math.abs(p.x - x) < (p.w + bw) / 2 + 4 && Math.abs(p.y - y) < (p.h + bh) / 2 + 4);
+  // removals first so the '+' buttons step around them
+  const order = [...cmpView.buttons].sort((a, b) => (a.kind === 'remove' ? 0 : 1) - (b.kind === 'remove' ? 0 : 1));
+  for (const b of order) {
+    const bw = b.el.offsetWidth || b.text.length * 13 + 20, bh = b.el.offsetHeight || 30;
+    const r = [box[0] + bw / 2, box[1] + bh / 2, box[2] - bw / 2, box[3] - bh / 2];
+    let [x, y] = cmpView.proj(b.at);
+    x = transform.applyX(x); y = transform.applyY(y);
+    let alongY = true; // which way to slide when crowded
+    if (b.kind === 'add') {
+      const dx = x - cx, dy = y - cy;
+      const tx = dx > 0 ? (r[2] - cx) / dx : dx < 0 ? (r[0] - cx) / dx : Infinity;
+      const ty = dy > 0 ? (r[3] - cy) / dy : dy < 0 ? (r[1] - cy) / dy : Infinity;
+      const t = Math.min(tx, ty);
+      x = cx + dx * t; y = cy + dy * t;
+      alongY = tx <= ty; // on a side edge slide up/down, on top/bottom slide sideways
+    } else {
+      x = Math.min(r[2], Math.max(r[0], x)); y = Math.min(r[3], Math.max(r[1], y));
+    }
+    let nx = x, ny = y;
+    for (let k = 1; hit(nx, ny, bw, bh) && k < 16; k++) {
+      const off = (k % 2 ? 1 : -1) * Math.ceil(k / 2);
+      if (alongY) ny = Math.min(r[3], Math.max(r[1], y + off * (bh + 6)));
+      else nx = Math.min(r[2], Math.max(r[0], x + off * (bw / 2 + 8)));
+    }
+    placed.push({ x: nx, y: ny, w: bw, h: bh });
+    b.el.style.left = `${nx}px`;
+    b.el.style.top = `${ny}px`;
+  }
+}
+
+const hashOf = (primary, extra) => `#${[primary, ...extra].join('+')}`;
+
+// summed records for the comparison table: whole primary county, added groups, or towns
+function aggRec(towns, isCounty) {
+  if (tl.on) {
+    const sers = (isCounty ? Object.keys(TOWNS).filter((t) => t.startsWith(isCounty)) : towns).map((t) => tlCache.towns?.[t]).filter(Boolean);
+    if (!sers.length) return null;
+    const N = TLMETA.months.length;
+    const sum = { i: 0, P: new Array(N).fill(0), S: new Array(N).fill(0), A: new Array(N).fill(0) };
+    for (const se of sers) for (let k = 0; k < N; k++) { sum.P[k] += se.P[k] ?? 0; sum.S[k] += se.S[k]; sum.A[k] += se.A[k]; }
+    const [m, q] = curFrame();
+    return tlRec(sum, m, tlBase(sum, q));
+  }
+  if (isCounty) return META.counties[isCounty].v[state.period];
+  const recs = towns.map((t) => TOWNS[t]?.v[state.period]).filter(Boolean);
+  if (!recs.length) return null;
+  const r = [0, 0, 0, 0, 0].map((_, j) => recs.reduce((s, x) => s + x[j], 0));
+  return [...r, (r[1] - r[0] - r[4]) / r[0], r[3] / r[0]];
+}
+
+function openCompare(keepScroll = false) {
+  const units = [];
+  if (state.town) for (const t of [state.town, ...state.extra]) units.push({ name: shortTown(t), rec: aggRec([t]) });
+  else {
+    units.push({ name: META.counties[state.county].name, rec: aggRec(null, state.county) });
+    const groups = new Map();
+    for (const t of state.extra) {
+      const g = groupOf(t);
+      if (!groups.has(g.key)) groups.set(g.key, { name: g.label, towns: [] });
+      groups.get(g.key).towns.push(t);
+    }
+    for (const g of groups.values()) units.push({ name: g.name, detail: g.towns.map((t) => TOWNS[t].n.slice(3)).join('、'), rec: aggRec(g.towns) });
+  }
+  const m = metric();
+  units.sort((a, b) => (val(b.rec, m) ?? -Infinity) - (val(a.rec, m) ?? -Infinity));
+  const cols = [['期初人口', (r) => fmtInt(r[0])], ['期末人口', (r) => fmtInt(r[1])], ['人口增加數', (r) => fmtVal(val(r, 'n'), 'n'), 'n'], ['人口增長率', (r) => fmtVal(val(r, 'g'), 'g'), 'g'], ['社會增加數', (r) => fmtVal(val(r, 'c'), 'c'), 'c'], ['社會增加率', (r) => fmtVal(val(r, 's'), 's'), 's']];
+  const when = tl.on ? frameLabel(curFrame()).join(' ') : `${period().label}（${rocLabel(period().start)} → ${rocLabel(period().end)}）`;
+  openSheet(`<h2>比較表</h2><div class="sub">${esc(when)}・依${METRIC[m]}排序</div>
+    <div class="cmp-table"><table><thead><tr><th>區域</th>${cols.map(([h, , k]) => `<th${k === m ? ' class="on"' : ''}>${h}</th>`).join('')}</tr></thead>
+    <tbody>${units.map((u) => `<tr><th>${esc(u.name)}${u.detail ? `<small>${esc(u.detail)}</small>` : ''}</th>${cols.map(([, f, k]) => `<td${k === m ? ' class="on"' : ''}>${u.rec ? f(u.rec) : '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="note">${state.town ? '各鄉鎮市區的合計。' : '縣市為全縣合計；加入的鄰近區域依方位分組，為該組各區合計。'}數字由各鄉鎮市區資料加總，與地圖色階無關。</p>`, keepScroll);
 }
 
 // ---------- sheet ----------
@@ -496,10 +733,12 @@ function rankOf(code, pool) {
 
 function unitPool() {
   if (!state.county) return Object.entries(TOWNS).map(([code, d]) => ({ code, name: d.n, rec: recOf(code) }));
-  const data = cache[state.county].data;
-  return Object.entries(data)
-    .filter(([code]) => !state.town || townOf(code) === state.town)
-    .map(([code, d]) => ({ code, name: state.town ? d.n : `${townNameOf(d.t).slice(3)} ${d.n}`, rec: recOf(code), town: townOf(code) }));
+  return shownVillages().map(([code, d]) => ({
+    code,
+    name: state.town && !comparing() ? d.n : fullName(code),
+    rec: recOf(code),
+    town: townOf(code),
+  }));
 }
 
 // monthly population line for the info card, with the period (or the playback frame) shaded
@@ -563,7 +802,7 @@ function selectArea(code, keepScroll = false) {
     const pool = unitPool();
     if (state.county) {
       const t = townOf(code);
-      const all = Object.keys(cache[state.county].data).map((c) => ({ code: c, rec: recOf(c), town: townOf(c) }));
+      const all = Object.keys(cache[ccOf(code)].data).map((c) => ({ code: c, rec: recOf(c), town: townOf(c) }));
       const r1 = rankOf(code, all);
       const r2 = rankOf(code, all.filter((x) => x.town === t));
       if (r1) rows.push([`${METRIC[metric()]} 縣市內排名`, `${r1[0]} / ${r1[1]}`]);
@@ -600,7 +839,7 @@ function openList(keepScroll = false) {
     .filter((x) => x.rec)
     .sort((a, b) => (state.sort === 'desc' ? val(b.rec, m) - val(a.rec, m) : val(a.rec, m) - val(b.rec, m)));
   const color = colorFn();
-  const title = state.town ? `${townNameOf(state.town)}各里` : state.county ? `${META.counties[state.county].name}各里` : '全國鄉鎮市區';
+  const title = comparing() ? '比較範圍各里' : state.town ? `${townNameOf(state.town)}各里` : state.county ? `${META.counties[state.county].name}各里` : '全國鄉鎮市區';
   const html = `<h2>${esc(title)}排行</h2>
     <div class="sub">${METRIC[metric()]}・${esc(tl.on ? frameLabel(curFrame()).join(' ') : period().label)}・共 ${items.length} 筆</div>
     <div class="list-tabs"><div class="seg" id="seg-sort">
@@ -624,6 +863,8 @@ function openAbout() {
     <p>色階的上下限取該基準中各區域（人口 200 人以上）的第 5 與第 95 百分位數，再往外取整數（例如 352 人取成 400 人、12.5% 取成 15%），超過的區域顯示為最深色。「全國基準」（預設）用全國所有的里，各縣市、各鄉鎮市區的色階上下限都相同，顏色可以直接互相比較；「縣市基準」只用該縣市的里，比較容易看出縣市內部的差異；在鄉鎮市區頁面還可以選「鄉鎮基準」，只用該鄉鎮市區的里。</p>
     <h3>播放歷年變化</h3>
     <p>按「▶ 播放歷年變化」可以逐年或逐月播放。「累計」顯示從 107 年 1 月（新設的里從設立那個月）到該時間點累計增加多少；「當期」只顯示那一年或那個月的增減。整段播放使用同一組色階上下限，顏色可以前後比較。點選區域會顯示每月人口走勢圖。</p>
+    <h3>與鄰近地區比較</h3>
+    <p>在縣市或鄉鎮市區頁面，地圖邊緣的「＋」按鈕可以把接壤的地區加進畫面一起比較，「－」則移除。縣市頁面依方位（北、東北、東……八個方向）分組，只加入該方向接壤的鄉鎮市區；鄉鎮市區頁面則一次加入一個相鄰的鄉鎮市區，也可以跨縣市。比較時可以改用「比較範圍基準」，並用「比較表」看各地區的合計。同時顯示的里最多約 2,500 個。</p>
     <h3>資料</h3>
     <p>人口：<a href="https://www.ris.gov.tw/app/portal/346" target="_blank" rel="noopener">內政部戶政司</a> 戶籍人口統計開放資料（ODRP013 各村里現住人口數、ODRP011 各村里遷入遷出統計），每月自動更新，目前資料到 ${rocLabel(META.end)}。目前期間：${rocLabel(p.start)} → ${rocLabel(p.end)}。</p>
     <p>原始資料與處理程式都公開在 <a href="https://github.com/yyc1217/taiwan-population-heatmap/tree/main/data/raw" target="_blank" rel="noopener">GitHub</a>，可自由下載使用。</p>
@@ -645,8 +886,11 @@ function syncControls() {
     for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.v === String(tl[key])));
   }
   $('seg-base').hidden = !state.county;
-  $('seg-base').querySelector('[data-v="town"]').hidden = !state.town;
+  $('seg-base').querySelector('[data-v="county"]').hidden = comparing();
+  $('seg-base').querySelector('[data-v="town"]').hidden = !state.town || comparing();
+  $('seg-base').querySelector('[data-v="compare"]').hidden = !comparing();
   for (const b of $('seg-base').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.v === base()));
+  $('btn-cmp').hidden = !comparing();
   $('wrap-county').hidden = !!state.county;
   $('sel-county').value = '';
   $('wrap-town').hidden = !state.county;
@@ -664,31 +908,41 @@ function syncControls() {
   } else {
     c.innerHTML = `<a href="#">全國</a><span class="sep">›</span><a href="#${state.county}">${esc(cname)}</a><span class="sep">›</span><span class="cur">${esc(townNameOf(state.town).slice(3))}</span>`;
   }
+  if (comparing()) {
+    const labels = [...new Set(state.extra.map((t) => groupOf(t).label))];
+    c.innerHTML += `<span class="plus" title="${esc(labels.join('、'))}">＋${esc(labels.join('、'))}</span>`;
+  }
   const where = state.town ? `${townNameOf(state.town)}各里` : state.county ? `${cname}各里` : '全國鄉鎮市區';
   svg.attr('aria-label', `${where}${METRIC[metric()]}熱圖，${period().label}`);
 }
 
-// The hash holds only the place being viewed: #68000 (county) or #68000020 (town);
-// filters stay in page state.
+// The hash holds only the place being viewed: #68000 (county) or #68000020 (town), followed by any
+// towns added for comparison (#68000020+68000030); filters stay in page state.
 function writeHash() {
-  const h = state.town ? `#${state.town}` : state.county ? `#${state.county}` : '';
+  const h = state.county ? hashOf(state.town ?? state.county, state.extra) : '';
   if (location.hash !== h) history.replaceState(null, '', h || location.pathname + location.search);
 }
 
 function readHash() {
-  const code = location.hash.replace(/^#/, '');
+  const [code, ...extra] = decodeURIComponent(location.hash.replace(/^#/, '')).split('+');
   const cc = code.slice(0, 5);
   state.county = META.villageCounties.includes(cc) ? cc : null;
   state.town = state.county && code.length === 8 && TOWNS[code] ? code : null;
+  const own = (t) => (state.town ? t === state.town : t.startsWith(state.county));
+  state.extra = state.county
+    ? [...new Set(extra)].filter((t) => t.length === 8 && TOWNS[t] && META.villageCounties.includes(ccOf(t)) && !own(t))
+    : [];
 }
 
 async function go() {
   readHash();
   $('loading').hidden = false;
   try {
-    if (state.county && !cache[state.county]) {
-      const [geo, data] = await Promise.all([getJSON(`geo/village-${state.county}.json`), getJSON(`data/village/${state.county}.json`)]);
-      cache[state.county] = { geo, data };
+    if (state.county) {
+      await Promise.all(involvedCounties().filter((cc) => !cache[cc]).map(async (cc) => {
+        const [geo, data] = await Promise.all([getJSON(`geo/village-${cc}.json`), getJSON(`data/village/${cc}.json`)]);
+        cache[cc] = { geo, data };
+      }));
     }
     if (tl.on) await ensureTimeline();
   } catch (e) {
@@ -742,14 +996,17 @@ function recolor() {
   if (!$('sheet').hidden) {
     if (state.selected) selectArea(state.selected, true);
     else if ($('sheet-body').querySelector('.rank')) openList(true);
+    else if ($('sheet-body').querySelector('.cmp-table')) openCompare(true);
   }
 }
 
 const frameMs = () => (tl.step === 'year' ? 1200 : 300) / tl.speed;
 function tlStop() {
+  const was = tl.playing;
   tl.playing = false;
   clearTimeout(tl.timer);
   updateFrameUI();
+  if (was) buildCompareButtons();
 }
 function tlTick() {
   if (!tl.playing) return;
@@ -761,6 +1018,7 @@ function tlTick() {
 function tlPlay() {
   if (tl.frame >= tlFrames().length - 1) tl.frame = 0;
   tl.playing = true;
+  buildCompareButtons();
   recolor();
   tl.timer = setTimeout(tlTick, frameMs());
 }
@@ -794,6 +1052,7 @@ function rerender() {
   if (!$('sheet').hidden) {
     if (state.selected) selectArea(state.selected);
     else if ($('sheet-body').querySelector('.rank')) openList();
+    else if ($('sheet-body').querySelector('.cmp-table')) openCompare();
   }
 }
 
@@ -871,6 +1130,12 @@ async function init() {
     if (v) { tl.speed = +v; syncControls(); }
   });
   $('btn-list').addEventListener('click', () => { state.selected = null; drawHighlight(); openList(); });
+  $('btn-cmp').addEventListener('click', async () => {
+    state.selected = null;
+    drawHighlight();
+    if (tl.on) await ensureTimeline();
+    openCompare();
+  });
   $('btn-about').addEventListener('click', openAbout);
   $('btn-zoom-in').addEventListener('click', () => svg.call(zoomer.scaleBy, 1.6));
   $('btn-zoom-out').addEventListener('click', () => svg.call(zoomer.scaleBy, 1 / 1.6));

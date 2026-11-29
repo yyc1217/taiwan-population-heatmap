@@ -29,6 +29,7 @@
           <select id="sel-period" aria-label="期間"></select>
         </label>
         <button class="pill-play" id="btn-play" type="button">▶ 播放歷年變化</button>
+        <button class="pill-cmp" id="btn-cmp" type="button" hidden>比較表</button>
         <label class="select" id="wrap-county">
           <span class="sr">縣市</span>
           <select id="sel-county" aria-label="前往縣市"></select>
@@ -41,12 +42,14 @@
           <button data-v="national" role="radio">全國基準</button>
           <button data-v="county" role="radio">縣市基準</button>
           <button data-v="town" role="radio">鄉鎮基準</button>
+          <button data-v="compare" role="radio" hidden>比較範圍基準</button>
         </div>
       </div>
 
       <main class="map-wrap" id="map-wrap">
         <svg id="map" role="img" aria-label="人口增長熱圖"></svg>
         <div class="tooltip" id="tooltip" hidden></div>
+        <div class="cmp-layer" id="cmp-layer"></div>
         <div class="map-tools">
           <button class="icon-btn" id="btn-zoom-in" aria-label="放大">+</button>
           <button class="icon-btn" id="btn-zoom-out" aria-label="縮小">−</button>

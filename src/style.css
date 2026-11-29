@@ -210,3 +210,30 @@ table.facts td:last-child { text-align: right; }
 .trend .t-band { fill: var(--accent); opacity: .14; }
 .trend .t-mark { stroke: #c0302a; stroke-width: 2; vector-effect: non-scaling-stroke; }
 .trend .t-foot { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; margin-top: 2px; }
+
+/* comparison with neighbours */
+.cmp-layer { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.cmp-btn {
+  position: absolute; transform: translate(-50%, -50%); pointer-events: auto; cursor: pointer;
+  border: 1.5px solid var(--accent); border-radius: 999px; padding: 5px 9px;
+  background: rgba(255, 255, 255, .95); color: var(--accent);
+  font-size: 13px; font-weight: 700; white-space: nowrap; box-shadow: 0 1px 6px rgba(0, 0, 0, .18);
+}
+.cmp-btn.remove { background: var(--accent); color: #fff; }
+.cmp-btn:disabled { opacity: .45; cursor: not-allowed; }
+.pill-cmp {
+  flex: none; border: 1.5px solid var(--accent); border-radius: 999px; cursor: pointer;
+  background: var(--surface); color: var(--accent); font-weight: 600; font-size: 14px; padding: 8px 14px;
+}
+.pill-cmp[hidden] { display: none; }
+.crumbs .plus { font-size: 15px; font-weight: 600; color: var(--accent); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#map .outline.unit { stroke-width: 3.5; stroke-opacity: .95; }
+#map .outline-halo.unit { stroke-width: 6.5; }
+#map .outline.partial { stroke-dasharray: 7 5; }
+.cmp-table { overflow-x: auto; margin: 4px 0 8px; }
+.cmp-table table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cmp-table th, .cmp-table td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: right; }
+.cmp-table th:first-child { text-align: left; position: sticky; left: 0; background: var(--surface); min-width: 7.5em; max-width: 11em; white-space: normal; }
+.cmp-table th small { display: block; font-weight: 400; color: var(--text-2); font-size: 11px; line-height: 1.4; margin-top: 2px; }
+.cmp-table thead th { color: var(--text-2); font-weight: 600; }
+.cmp-table .on { background: #eef4fc; font-weight: 700; }

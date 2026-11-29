@@ -208,8 +208,12 @@ def main():
     with open(os.path.join(OUT, "meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, separators=(",", ":"))
 
+    # k: number of villages on today's map (the frontend caps how many it draws at once)
+    village_count = defaultdict(int)
+    for c in vill_codes:
+        village_count[TOWN_ALIAS.get(c[:8], c[:8])] += 1
     towns = {
-        t: {"n": town_name(t), "v": [pack(result["town"][p["id"]][t]) for p in periods]}
+        t: {"n": town_name(t), "k": village_count[t], "v": [pack(result["town"][p["id"]][t]) for p in periods]}
         for t in sorted(units["town"])
     }
     with open(os.path.join(OUT, "towns.json"), "w", encoding="utf-8") as f:
