@@ -194,7 +194,7 @@ export function openAbout() {
       <li>${sw(RAMPS.mid)}<span><b>灰色</b>：接近 0，沒什麼變化</span></li>
       <li><i class="sw nd"></i><span><b>斜線</b>：沒有資料，例如期間內才新設的里</span></li>
     </ul>
-    <p class="hint">例外：「出生」和「年齡結構（最新）」不會有負數，只用紅色：越紅越多，圖例中間是中位數（出生率是平均、年齡結構是全國比例）。</p>
+    <p class="hint">例外：「出生」和「年齡結構」只用紅色：越紅越多，圖例中間是中位數（出生率是平均、年齡比例是全國比例、比例變化是 0）。</p>
 
     <h3>怎麼操作</h3>
     <ul class="howto">
@@ -260,5 +260,6 @@ export function openAbout() {
     </details>
 
     <p class="source">原始碼與原始資料：${ext('https://github.com/yyc1217/taiwan-population-heatmap', 'github.com/yyc1217/taiwan-population-heatmap')}</p>
+    <p class="coffee">Buy me a coffee ${ext('https://diiosukorea.blogspot.com/p/blog-page.html', '<span role="img" aria-label="請我喝咖啡">☕</span>')}</p>
   </div>`);
 }

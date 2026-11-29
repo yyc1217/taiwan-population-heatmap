@@ -281,3 +281,5 @@ table.facts td:last-child { text-align: right; }
 /* five metric kinds share one row on a phone */
 #seg-kind button { padding: 7px 10px; }
 #sheet .source { margin-top: 16px; font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
+#sheet .coffee { margin-top: 8px; font-size: 14px; color: var(--text-2); }
+#sheet .coffee a { font-size: 24px; text-decoration: none; vertical-align: middle; }

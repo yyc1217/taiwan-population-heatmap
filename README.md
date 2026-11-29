@@ -92,7 +92,7 @@
 
 對稱的用意是同樣深的顏色代表同樣大的差距。
 
-配色：增減與年齡比例的變化用藍（減少）–灰（0）–紅（增加）；出生數、出生率與年齡比例（最新）不會有負數，只用紅色的深淺，越紅代表越多，避免藍色被誤認為負數。
+配色：人口、社會、自然增加用藍（減少）–灰（0）–紅（增加）；出生與年齡結構（比例與比例變化）只用紅色的深淺，越紅代表越多（或增加越多），淺色代表越少（或減少越多）。
 
 色階基準可選：
 
@@ -195,3 +195,7 @@ BASE_URL=https://yyc1217.github.io/taiwan-population-heatmap/ npm test   # 測�
 ```sh
 npm run build && (npx vite preview --port 4173 &) && node scripts/make_og.mjs
 ```
+
+## Buy me a coffee
+
+[☕](https://diiosukorea.blogspot.com/p/blog-page.html)

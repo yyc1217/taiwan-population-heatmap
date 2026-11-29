@@ -79,9 +79,9 @@ const sig2 = (v) => {
 export function colorFn() {
   const r = RAMPS;
   const m = metric();
-  // quantities that cannot be negative (births, age shares) run along one sequential red ramp:
-  // its lower half below the centre, upper half above. Changes keep blue (down) – red (up).
-  const seqI = isBirth(m) || (isAge(m) && !ageChange()) ? piecewise(interpolateLab, r.seq) : null;
+  // births and age structure (shares and their changes) run along one sequential red ramp:
+  // its lower half below the centre, upper half above. Population changes keep blue – red.
+  const seqI = isBirth(m) || isAge(m) ? piecewise(interpolateLab, r.seq) : null;
   const coldI = seqI ? (t) => seqI(t / 2) : piecewise(interpolateLab, [...r.cold, r.mid]);
   const hotI = seqI ? (t) => seqI(0.5 + t / 2) : piecewise(interpolateLab, [r.mid, ...r.hot]);
   const sc = currentScale();
