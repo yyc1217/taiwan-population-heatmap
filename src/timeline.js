@@ -66,7 +66,8 @@ export const curFrame = () => tlFrames()[Math.min(tl.frame, tlFrames().length - 
 
 export const tlBase = (se, q) => (tl.mode === 'cum' ? se.i : q);
 
-// a record shaped like the period records: [ps, pe, nat, soc, adj, g, s]
+// a record shaped like the period records: [ps, pe, nat, soc, adj, g, s, births, br, deaths],
+// plus births a year (10): cumulative counts would only grow, so playback colours births per year
 export function tlRec(se, m, b) {
   if (b == null || m < b) return null;
   const pb = se.P[b], pm = se.P[m];
@@ -74,7 +75,7 @@ export function tlRec(se, m, b) {
   const adj = se.A[m] - se.A[b], soc = se.S[m] - se.S[b];
   const born = se.B[m] - se.B[b], died = se.D[m] - se.D[b];
   const br = m > b ? (born * 1000 * 12) / pb / (m - b) : 0; // births per 1,000 a year
-  return [pb, pm, pm - pb - soc - adj, soc, adj, (pm - pb - adj) / pb, soc / pb, born, br, died];
+  return [pb, pm, pm - pb - soc - adj, soc, adj, (pm - pb - adj) / pb, soc / pb, born, br, died, m > b ? (born * 12) / (m - b) : 0];
 }
 
 export function frameLabel([m, q]) {

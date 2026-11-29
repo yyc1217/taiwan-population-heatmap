@@ -1,5 +1,5 @@
 // The bottom sheet: village / town cards with trend charts, ranking list and the about text.
-import { F, METRIC, RAMPS, isAge, val } from './constants.js';
+import { F, RAMPS, isAge, val } from './constants.js';
 import { drawHighlight, tooltip } from './map.js';
 import { fullName, recOf, townNameOf } from './records.js';
 import { colorFn } from './scale.js';
@@ -114,7 +114,7 @@ export function selectArea(code, keepScroll = false) {
     html += `<p class="note">${tl.on ? '此時這個里還沒設立，沒有資料。' : state.county ? '此里在期間起點尚未設立（新設里），無法計算這段期間的增長。可改選較短的期間。' : '無資料。'}</p>`;
   } else {
     const cur = metric();
-    const kpi = (m) => `<div class="kpi${cur === m ? ' on' : ''}"><div class="k">${METRIC[m]}</div><div class="v"><i style="background:${cur === m ? color(val(rec, m)) : 'transparent'}"></i>${fmtVal(val(rec, m), m)}</div></div>`;
+    const kpi = (m) => `<div class="kpi${cur === m ? ' on' : ''}"><div class="k">${metricLabel(m)}</div><div class="v"><i style="background:${cur === m ? color(val(rec, m)) : 'transparent'}"></i>${fmtVal(val(rec, m), m)}</div></div>`;
     // the birth view leads with births; the others with the three kinds of change
     const kpis = state.kind === 'b' ? ['b', 'br', 'z', 'x'] : ['n', 'g', 'c', 's', 'z', 'x'];
     html += `<div class="kpis">${kpis.map(kpi).join('')}</div>`;

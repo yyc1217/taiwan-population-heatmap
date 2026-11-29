@@ -67,7 +67,7 @@ export const fmtPts = (v, digits = 1) => (v == null ? '—' : `${v > 0 ? '+' : v
 export const fmtRate = (v) => (v == null ? '—' : `${v.toFixed(1)}‰`);
 // 年齡結構 shows a change (period / playback) rather than the latest shares
 export const ageChange = () => state.kind === 'a' && (tl.on || !state.ageLatest);
-export const metricLabel = (m = metric()) => (isAge(m) && ageChange() ? `${METRIC[m]}變化` : METRIC[m]);
+export const metricLabel = (m = metric()) => (isAge(m) && ageChange() ? `${METRIC[m]}變化` : m === 'b' && tl.on ? '年均出生數' : METRIC[m]);
 
 export const fmtVal = (v, m = metric()) =>
   m === 'b' ? fmtInt(v == null ? v : Math.round(v)) : m === 'br' ? fmtRate(v) : isAge(m) ? (ageChange() ? fmtPts(v) : fmtShare(v)) : isCount(m) ? fmtDelta(v) : fmtPct(v);

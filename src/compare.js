@@ -189,7 +189,7 @@ export function openCompare(keepScroll = false) {
     : isAge(m)
     ? [['總人口', (r) => fmtInt(r[0])], ['65歲以上', (r) => fmtInt(r[13])], ['65歲以上比例', (r) => fmtShare(r[11]), 'o'], ['0–14歲比例', (r) => fmtShare(r[12]), 'y']]
     : state.kind === 'b'
-    ? [['期初人口', (r) => fmtInt(r[0])], ['出生數', (r) => fmtVal(r[7], 'b'), 'b'], ['出生率', (r) => fmtVal(r[8], 'br'), 'br'], ['死亡數', (r) => fmtInt(r[9])], ['自然增加數', (r) => fmtVal(val(r, 'z'), 'z'), 'z']]
+    ? [['期初人口', (r) => fmtInt(r[0])], [metricLabel('b'), (r) => fmtVal(val(r, 'b'), 'b'), 'b'], ['出生率', (r) => fmtVal(r[8], 'br'), 'br'], ['死亡數', (r) => fmtInt(r[9])], ['自然增加數', (r) => fmtVal(val(r, 'z'), 'z'), 'z']]
     : [['期初人口', (r) => fmtInt(r[0])], ['期末人口', (r) => fmtInt(r[1])], ['人口增加數', (r) => fmtVal(val(r, 'n'), 'n'), 'n'], ['人口增長率', (r) => fmtVal(val(r, 'g'), 'g'), 'g'], ['社會增加數', (r) => fmtVal(val(r, 'c'), 'c'), 'c'], ['社會增加率', (r) => fmtVal(val(r, 's'), 's'), 's'], ['自然增加數', (r) => fmtVal(val(r, 'z'), 'z'), 'z'], ['自然增加率', (r) => fmtVal(val(r, 'x'), 'x'), 'x']];
   const when = isAge(m) && !ageChange() ? `資料時間 ${store.META.age.label}` : tl.on ? frameLabel(curFrame()).join(' ') : `${period().label}（${rocLabel(period().start)} → ${rocLabel(period().end)}）`;
   openSheet(`<h2>比較表</h2><div class="sub">${esc(when)}・依${metricLabel(m)}排序</div>

@@ -72,14 +72,15 @@ class Series:
                 self.P[k] = self.P[k - 1]
 
     def values(self, m, b):
-        """(n, c, g, s, z, x, births, birth rate, base population) for month b -> m, or None.
-        z / x: natural increase = n − c, and its rate; birth rate: births per 1,000 a year."""
+        """(n, c, g, s, z, x, births a year, birth rate, base population) for month b -> m, or None.
+        z / x: natural increase = n − c, and its rate; birth rate: births per 1,000 a year.
+        Births are per year (as the site plays them back): cumulative counts would only grow."""
         if self.P[b] is None or self.P[m] is None or self.P[b] <= 0 or m <= b:
             return None
         n = self.P[m] - self.P[b] - (self.A[m] - self.A[b])
         c = self.S[m] - self.S[b]
         born = self.B[m] - self.B[b]
-        return n, c, n / self.P[b], c / self.P[b], n - c, (n - c) / self.P[b], born, born * 1000 * 12 / self.P[b] / (m - b), self.P[b]
+        return n, c, n / self.P[b], c / self.P[b], n - c, (n - c) / self.P[b], born * 12 / (m - b), born * 1000 * 12 / self.P[b] / (m - b), self.P[b]
 
     def encode(self):
         i = self.start
@@ -133,7 +134,7 @@ def scales_for(series, months):
         if v and v[8] >= MIN_POP:
             for j, key in enumerate(keys):
                 vals[key].append(v[j])
-            vals["_w"].append((v[6], v[8] * (last - b) / 12))
+            vals["_w"].append((v[6], v[8]))
     cum = with_centre({k: {"lo": pct(vals[k], 0.05), "hi": pct(vals[k], 0.95)} for k in keys}, vals)
     for step in ("year", "month"):
         res["cum"][step] = cum
@@ -145,7 +146,7 @@ def scales_for(series, months):
                 if v and v[8] >= MIN_POP:
                     for j, key in enumerate(keys):
                         vals[key].append(v[j])
-                    vals["_w"].append((v[6], v[8] * (m - b) / 12))
+                    vals["_w"].append((v[6], v[8]))
         res["step"][step] = with_centre({k: {"lo": pct(vals[k], 0.05), "hi": pct(vals[k], 0.95)} for k in keys}, vals)
     return res
 
@@ -153,7 +154,7 @@ def scales_for(series, months):
 def with_centre(sc, vals):
     """births never go below zero: centre their colours on the median count / the overall rate."""
     sc["b"]["c"] = pct(vals["b"], 0.5)
-    w = vals["_w"]  # (births, person-years) pairs
+    w = vals["_w"]  # (births a year, population) pairs
     sc["br"]["c"] = round(sum(b for b, _ in w) * 1000 / sum(py for _, py in w), 3) if w else 0
     return sc
 

@@ -25,7 +25,7 @@ export const val = (rec, m) => {
     case 'c': return rec[3];
     case 'z': return rec[2];
     case 'x': return rec[2] / rec[0];
-    case 'b': return rec[7];
+    case 'b': return rec[10] ?? rec[7]; // playback records: births a year
     case 'br': return rec[8];
     case 'o': return rec[11];
     case 'y': return rec[12];
