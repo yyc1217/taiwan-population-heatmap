@@ -7,7 +7,11 @@ import { feature, mesh } from 'topojson-client';
 
 // ---------- constants ----------
 const F = { ps: 0, pe: 1, nat: 2, soc: 3, adj: 4, g: 5, s: 6 };
-const METRIC = { g: '人口增長率', s: '社會增加率' };
+const METRIC = { n: '人口增加數', g: '人口增長率', c: '社會增加數', s: '社會增加率' };
+const METRIC_OF = { p: { n: 'n', r: 'g' }, s: { n: 'c', r: 's' } }; // kind × unit -> metric
+const isCount = (m) => m === 'n' || m === 'c';
+// value of metric m for a packed record [ps, pe, nat, soc, adj, g, s]
+const val = (rec, m) => (rec == null ? null : m === 'n' ? rec[1] - rec[0] - rec[4] : m === 'c' ? rec[3] : rec[F[m]]);
 const INSETS = { '09007': '連江縣', '09020': '金門縣' };
 const IN_MAIN = new Set(['09020060']); // 烏坵鄉 sits far from Kinmen; draw it in place on the main map
 const inInset = (code) => !IN_MAIN.has(code) && INSETS[code.slice(0, 5)];
@@ -32,7 +36,8 @@ const RAMPS = {
 // ---------- state ----------
 const state = {
   county: null, // null = national view, else county code e.g. "68000"
-  metric: 'g',
+  kind: 'p', // p: 人口, s: 社會
+  unit: 'n', // n: 人數, r: 比率
   period: 0,
   base: 'county',
   selected: null,
@@ -75,16 +80,22 @@ const darkMode = () => {
 };
 const fmtPct = (v) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v * 100).toFixed(1)}%`);
 const fmtInt = (v) => (v == null ? '—' : v.toLocaleString('zh-TW'));
-const fmtDelta = (v) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v).toLocaleString('zh-TW')}`);
+const fmtDelta = (v) => {
+  if (v == null) return '—';
+  const r = Math.round(v);
+  return `${r > 0 ? '+' : r < 0 ? '−' : '±'}${Math.abs(r).toLocaleString('zh-TW')}`;
+};
 const period = () => META.periods[state.period];
+const metric = () => METRIC_OF[state.kind][state.unit];
+const fmtVal = (v, m = metric()) => (isCount(m) ? fmtDelta(v) : fmtPct(v));
 const rocLabel = (ym) => `${+ym.slice(0, -2)}年${+ym.slice(-2)}月`;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 function currentScale() {
   const pid = period().id;
-  if (!state.county) return META.scales.town[pid][state.metric];
+  if (!state.county) return META.scales.town[pid][metric()];
   const key = state.base === 'national' ? 'national' : state.county;
-  return META.scales.village[key][pid][state.metric];
+  return META.scales.village[key][pid][metric()];
 }
 
 function colorFn() {
@@ -186,8 +197,8 @@ function draw() {
     for (const f of g.features) {
       const code = f.properties.code;
       const rec = recOf(code);
-      const val = rec ? rec[F[state.metric]] : null;
-      const c = color(val);
+      const v = val(rec, metric());
+      const c = color(v);
       const off = !state.county && false;
       gAreas
         .append('path')
@@ -243,9 +254,9 @@ function drawLegend(color) {
   const baseTxt = !state.county ? '全國鄉鎮市區' : state.base === 'national' ? '全國各里' : `${META.counties[state.county].name}各里`;
   $('legend').innerHTML = `
     <div class="scale">
-      <div class="ends">${esc(METRIC[state.metric])}・${esc(period().label)}・${esc(baseTxt)}基準</div>
+      <div class="ends">${esc(METRIC[metric()])}・${esc(period().label)}・${esc(baseTxt)}基準</div>
       <div class="ramp" style="background:linear-gradient(90deg, ${stops.join(',')})"></div>
-      <div class="ticks"><span>減少 ≤${fmtPct(color.lo)}</span><span>0%</span><span>≥${fmtPct(color.hi)} 增加</span></div>
+      <div class="ticks"><span>減少 ≤${fmtVal(color.lo)}</span><span>0</span><span>≥${fmtVal(color.hi)} 增加</span></div>
     </div>
     <div class="nd"><i></i>無資料</div>`;
   $('legend').title = `色階上下限為${baseTxt}（人口 ≥ 200 的${unit}）的第 5 與第 95 百分位數`;
@@ -254,7 +265,7 @@ function drawLegend(color) {
 function showTip(ev, code, f) {
   const rec = recOf(code);
   const wrap = $('map-wrap').getBoundingClientRect();
-  tooltip.innerHTML = `<b>${esc(fullName(code, f))}</b>${METRIC[state.metric]} ${fmtPct(rec ? rec[F[state.metric]] : null)}`;
+  tooltip.innerHTML = `<b>${esc(fullName(code, f))}</b>${METRIC[metric()]} ${fmtVal(val(rec, metric()))}`;
   tooltip.hidden = false;
   const x = ev.clientX - wrap.left;
   const y = ev.clientY - wrap.top;
@@ -283,8 +294,8 @@ function closeSheet() {
 }
 
 function rankOf(code, pool) {
-  const k = F[state.metric];
-  const arr = pool.filter((x) => x.rec).sort((a, b) => b.rec[k] - a.rec[k]);
+  const m = metric();
+  const arr = pool.filter((x) => x.rec).sort((a, b) => val(b.rec, m) - val(a.rec, m));
   const i = arr.findIndex((x) => x.code === code);
   return i < 0 ? null : [i + 1, arr.length];
 }
@@ -309,8 +320,9 @@ function selectArea(code) {
   if (!rec) {
     html += `<p class="note">${state.county ? '此里在期間起點尚未設立（新設里），無法計算這段期間的增長。可改選較短的期間。' : '無資料。'}</p>`;
   } else {
-    const kpi = (m) => `<div class="kpi${state.metric === m ? ' on' : ''}"><div class="k">${METRIC[m]}</div><div class="v"><i style="background:${state.metric === m ? color(rec[F[m]]) : 'transparent'}"></i>${fmtPct(rec[F[m]])}</div></div>`;
-    html += `<div class="kpis">${kpi('g')}${kpi('s')}</div>`;
+    const cur = metric();
+    const kpi = (m) => `<div class="kpi${cur === m ? ' on' : ''}"><div class="k">${METRIC[m]}</div><div class="v"><i style="background:${cur === m ? color(val(rec, m)) : 'transparent'}"></i>${fmtVal(val(rec, m), m)}</div></div>`;
+    html += `<div class="kpis">${kpi('n')}${kpi('g')}${kpi('c')}${kpi('s')}</div>`;
     const rows = [
       ['期初人口', fmtInt(rec[F.ps])],
       ['期末人口', fmtInt(rec[F.pe])],
@@ -324,13 +336,13 @@ function selectArea(code) {
       const t = cache[state.county].data[code]?.t;
       const r1 = rankOf(code, pool);
       const r2 = rankOf(code, pool.filter((x) => x.town === t));
-      if (r1) rows.push([`${METRIC[state.metric]} 縣市內排名`, `${r1[0]} / ${r1[1]}`]);
-      if (r2) rows.push([`${METRIC[state.metric]} 區內排名`, `${r2[0]} / ${r2[1]}`]);
+      if (r1) rows.push([`${METRIC[metric()]} 縣市內排名`, `${r1[0]} / ${r1[1]}`]);
+      if (r2) rows.push([`${METRIC[metric()]} 區內排名`, `${r2[0]} / ${r2[1]}`]);
     } else {
       const r1 = rankOf(code, pool);
       const r2 = rankOf(code, pool.filter((x) => x.code.slice(0, 5) === code.slice(0, 5)));
-      if (r1) rows.push([`${METRIC[state.metric]} 全國排名`, `${r1[0]} / ${r1[1]}`]);
-      if (r2) rows.push([`${METRIC[state.metric]} 縣市內排名`, `${r2[0]} / ${r2[1]}`]);
+      if (r1) rows.push([`${METRIC[metric()]} 全國排名`, `${r1[0]} / ${r1[1]}`]);
+      if (r2) rows.push([`${METRIC[metric()]} 縣市內排名`, `${r2[0]} / ${r2[1]}`]);
     }
     html += `<table class="facts">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`;
     if (rec[F.adj]) html += `<p class="note">期間內有村里界線調整，「人口增長率」已扣除調整造成的人口移轉，只計自然增加與社會增加。</p>`;
@@ -350,19 +362,19 @@ function selectArea(code) {
 }
 
 function openList() {
-  const k = F[state.metric];
+  const m = metric();
   const items = unitPool()
     .filter((x) => x.rec)
-    .sort((a, b) => (state.sort === 'desc' ? b.rec[k] - a.rec[k] : a.rec[k] - b.rec[k]));
+    .sort((a, b) => (state.sort === 'desc' ? val(b.rec, m) - val(a.rec, m) : val(a.rec, m) - val(b.rec, m)));
   const color = colorFn();
   const title = state.county ? `${META.counties[state.county].name}各里` : '全國鄉鎮市區';
   const html = `<h2>${esc(title)}排行</h2>
-    <div class="sub">${METRIC[state.metric]}・${esc(period().label)}・共 ${items.length} 筆</div>
+    <div class="sub">${METRIC[metric()]}・${esc(period().label)}・共 ${items.length} 筆</div>
     <div class="list-tabs"><div class="seg" id="seg-sort">
       <button data-v="desc" aria-checked="${state.sort === 'desc'}">由高到低</button>
       <button data-v="asc" aria-checked="${state.sort === 'asc'}">由低到高</button></div></div>
     <ol class="rank">${items
-      .map((x, i) => `<li data-code="${x.code}"><span class="no">${i + 1}</span><span class="sw" style="background:${color(x.rec[k])}"></span><span class="nm">${esc(x.name)}</span><span class="val">${fmtPct(x.rec[k])}</span></li>`)
+      .map((x, i) => `<li data-code="${x.code}"><span class="no">${i + 1}</span><span class="sw" style="background:${color(val(x.rec, m))}"></span><span class="nm">${esc(x.name)}</span><span class="val">${fmtVal(val(x.rec, m), m)}</span></li>`)
       .join('')}</ol>`;
   openSheet(html);
 }
@@ -372,8 +384,9 @@ function openAbout() {
   openSheet(`<div class="about"><h2>關於這張圖</h2>
     <p>顏色代表人口變化：越藍代表人口減少越多（冷），越紅代表增加越多（熱），灰色接近 0。</p>
     <h3>指標</h3>
-    <p><b>人口增長率</b>＝（期末人口 − 期初人口 − 村里界線調整）÷ 期初人口。扣除界線調整，是為了不讓里的合併或分割看起來像人口暴增或暴跌。</p>
-    <p><b>社會增加率</b>＝期間內（遷入 − 遷出）÷ 期初人口，只看人口移動，不含出生與死亡。遷入遷出包含跨縣市、跨區，以及同區內不同里之間的遷移。</p>
+    <p><b>人口增加數</b>＝期末人口 − 期初人口 − 村里界線調整。扣除界線調整，是為了不讓里的合併或分割看起來像人口暴增或暴跌。<b>人口增長率</b>＝人口增加數 ÷ 期初人口。</p>
+    <p><b>社會增加數</b>＝期間內遷入 − 遷出的人數，只看人口移動，不含出生與死亡。遷入遷出包含跨縣市、跨區，以及同區內不同里之間的遷移。<b>社會增加率</b>＝社會增加數 ÷ 期初人口。</p>
+    <p>「人數」容易受區域大小影響，人口多的地方數字自然大；「比率」則能比較大小不同的區域。</p>
     <h3>色階基準</h3>
     <p>色階的上下限取該基準中各區域（人口 200 人以上）的第 5 與第 95 百分位數，超過的區域顯示為最深色。「全國基準」用全國所有的里，可以和其他縣市相比；「縣市基準」只用該縣市的里，比較容易看出縣市內部的差異。</p>
     <h3>資料</h3>
@@ -384,7 +397,7 @@ function openAbout() {
 
 // ---------- controls ----------
 function syncControls() {
-  for (const [id, key] of [['seg-metric', 'metric'], ['seg-base', 'base']]) {
+  for (const [id, key] of [['seg-kind', 'kind'], ['seg-unit', 'unit'], ['seg-base', 'base']]) {
     for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.v === state[key]));
   }
   $('sel-period').value = String(state.period);
@@ -395,7 +408,7 @@ function syncControls() {
   } else {
     c.innerHTML = `<a href="#">全國</a><span class="sep">›</span><span class="cur">${esc(META.counties[state.county].name)}</span>`;
   }
-  svg.attr('aria-label', `${state.county ? META.counties[state.county].name + '各里' : '全國鄉鎮市區'}${METRIC[state.metric]}熱圖，${period().label}`);
+  svg.attr('aria-label', `${state.county ? META.counties[state.county].name + '各里' : '全國鄉鎮市區'}${METRIC[metric()]}熱圖，${period().label}`);
 }
 
 // The hash holds only the county being viewed (e.g. #68000); filters stay in page state.
@@ -445,10 +458,12 @@ async function init() {
   [META, TOWNS, cache.nation] = await Promise.all([getJSON('data/meta.json'), getJSON('data/towns.json'), getJSON('geo/towns.json')]);
   $('sel-period').innerHTML = META.periods.map((p, i) => `<option value="${i}">${esc(p.label)}</option>`).join('');
 
-  $('seg-metric').addEventListener('click', (e) => {
-    const v = e.target.closest('button')?.dataset.v;
-    if (v && v !== state.metric) { state.metric = v; rerender(); }
-  });
+  for (const [id, key] of [['seg-kind', 'kind'], ['seg-unit', 'unit']]) {
+    $(id).addEventListener('click', (e) => {
+      const v = e.target.closest('button')?.dataset.v;
+      if (v && v !== state[key]) { state[key] = v; rerender(); }
+    });
+  }
   $('seg-base').addEventListener('click', (e) => {
     const v = e.target.closest('button')?.dataset.v;
     if (v && v !== state.base) { state.base = v; rerender(); }
