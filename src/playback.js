@@ -32,9 +32,9 @@ export function updateFrameUI() {
 }
 
 // colours glide between frames while playing: values (not colours) are interpolated, so a change
-// from blue to red passes through the white centre like the legend does. Only when a frame lasts
-// ≥ 0.5 s, during its first 45 %, at most 30 times a second on touch devices, and never with
-// reduced motion. The map shows in-between values only while gliding; cards always show the frame.
+// from blue to red passes through the white centre like the legend does. Yearly frames glide during
+// their first 45 % and then hold; monthly frames are short, so they glide through 90 % of the frame
+// for a continuous flow. At most 30 updates a second on touch devices, never with reduced motion. The map shows in-between values only while gliding; cards always show the frame.
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const coarse = matchMedia('(pointer: coarse)');
 let glide = 0; // requestAnimationFrame id
@@ -58,8 +58,8 @@ export function recolor(animate = false) {
   const color = colorFn();
   const m = metric();
   const key = `${m}|${color.lo}|${color.hi}|${color.center}`; // values are only comparable on one scale
-  const ms = frameMs() * 0.45;
-  const smooth = animate && frameMs() >= 500 && !reduceMotion.matches;
+  const ms = frameMs() * (tl.step === 'month' ? 0.9 : 0.45);
+  const smooth = animate && !reduceMotion.matches;
   const moving = [];
   gAreas.selectAll('path.area').each(function (d) {
     if (!d) return; // non-village land
