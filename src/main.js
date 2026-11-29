@@ -460,8 +460,8 @@ function draw() {
           // national map: a tap goes straight into that county's village map
           // a tap drills down: national -> county -> town; on a town map it opens the village card
           const cc = d.code.slice(0, 5);
-          if (!state.county && META.villageCounties.includes(cc)) location.hash = `#${cc}`;
-          else if (state.county && !state.town) location.hash = `#${townOf(d.code)}`;
+          if (!state.county && META.villageCounties.includes(cc)) location.hash = hashOf(cc);
+          else if (state.county && !state.town) location.hash = hashOf(townOf(d.code));
           else selectArea(d.code);
         })
         .on('pointermove', (ev, d) => {
@@ -671,7 +671,16 @@ function placeCompareButtons() {
   }
 }
 
-const hashOf = (primary, layers) => `#${[primary, ...layers.map((l) => l.join('.'))].join('+')}`;
+// Shareable URL: #<place>+<layer>+<layer>?k=p&u=n&p=5y&b=national[&tl=cum.year.3]
+// place = county (#68000) or town (#68000020) code, empty for the national map; a layer lists
+// the towns added for comparison, joined by '.'.
+function settingsQuery() {
+  const q = new URLSearchParams({ k: state.kind, u: state.unit, p: period().id, b: state.base });
+  if (tl.on) q.set('tl', `${tl.mode}.${tl.step}.${tl.frame}`);
+  return q.toString();
+}
+const hashOf = (primary = null, layers = []) => `#${[primary ?? '', ...layers.map((l) => l.join('.'))].join('+')}?${settingsQuery()}`;
+let pendingTl = null; // playback state requested by the URL, applied once the data is loaded
 
 // summed records for the comparison table: whole primary county, added groups, or towns
 function aggRec(towns, isCounty) {
@@ -903,9 +912,9 @@ function syncControls() {
   if (!state.county) {
     c.innerHTML = `<span class="cur">台灣人口熱圖</span>`;
   } else if (!state.town) {
-    c.innerHTML = `<a href="#">全國</a><span class="sep">›</span><span class="cur">${esc(cname)}</span>`;
+    c.innerHTML = `<a href="${hashOf()}">全國</a><span class="sep">›</span><span class="cur">${esc(cname)}</span>`;
   } else {
-    c.innerHTML = `<a href="#">全國</a><span class="sep">›</span><a href="#${state.county}">${esc(cname)}</a><span class="sep">›</span><span class="cur">${esc(townNameOf(state.town).slice(3))}</span>`;
+    c.innerHTML = `<a href="${hashOf()}">全國</a><span class="sep">›</span><a href="${hashOf(state.county)}">${esc(cname)}</a><span class="sep">›</span><span class="cur">${esc(townNameOf(state.town).slice(3))}</span>`;
   }
   if (comparing()) {
     const n = {};
@@ -921,12 +930,22 @@ function syncControls() {
 // The hash holds only the place being viewed: #68000 (county) or #68000020 (town), followed by any
 // towns added for comparison (#68000020+68000030); filters stay in page state.
 function writeHash() {
-  const h = state.county ? hashOf(state.town ?? state.county, state.layers) : '';
-  if (location.hash !== h) history.replaceState(null, '', h || location.pathname + location.search);
+  const h = hashOf(state.town ?? state.county, state.layers);
+  if (decodeURIComponent(location.hash) !== decodeURIComponent(h)) history.replaceState(null, '', h);
 }
 
 function readHash() {
-  const [code, ...layers] = decodeURIComponent(location.hash.replace(/^#/, '')).split('+');
+  const [place, query = ''] = decodeURIComponent(location.hash.replace(/^#/, '')).split('?');
+  const [code, ...layers] = place.split('+');
+  // settings: links without them (older links, plain #68000) open with the defaults
+  const q = new URLSearchParams(query);
+  state.kind = METRIC_OF[q.get('k')] ? q.get('k') : 'p';
+  state.unit = ['n', 'r'].includes(q.get('u')) ? q.get('u') : 'n';
+  const pi = META.periods.findIndex((x) => x.id === (q.get('p') ?? '5y'));
+  state.period = pi >= 0 ? pi : Math.max(0, META.periods.findIndex((x) => x.id === '5y'));
+  state.base = ['national', 'county', 'town', 'compare'].includes(q.get('b')) ? q.get('b') : 'national';
+  const t = (q.get('tl') ?? '').split('.');
+  pendingTl = ['cum', 'step'].includes(t[0]) && ['year', 'month'].includes(t[1]) ? { mode: t[0], step: t[1], frame: Math.max(0, parseInt(t[2], 10) || 0) } : null;
   const cc = code.slice(0, 5);
   state.county = META.villageCounties.includes(cc) ? cc : null;
   state.town = state.county && code.length === 8 && TOWNS[code] ? code : null;
@@ -947,12 +966,27 @@ async function go() {
         cache[cc] = { geo, data };
       }));
     }
-    if (tl.on) await ensureTimeline();
+    if (pendingTl || tl.on) await ensureTimeline();
   } catch (e) {
     $('loading').textContent = `載入失敗：${e.message}`;
     return;
   }
   $('loading').hidden = true;
+  // the URL says whether playback is open (and at which frame); it opens paused
+  if (pendingTl) {
+    // navigating while playing keeps playing; a shared link opens paused at its frame
+    const same = tl.playing && pendingTl.mode === tl.mode && pendingTl.step === tl.step;
+    if (!same) {
+      if (tl.playing) tlStop();
+      Object.assign(tl, pendingTl, { on: true });
+      tl.frame = Math.min(tl.frame, tlFrames().length - 1);
+    }
+  } else if (tl.on) {
+    tlStop();
+    tl.on = false;
+    $('frame-label').hidden = true;
+    placeSheet();
+  }
   state.selected = null;
   $('sheet').hidden = true;
   syncControls();
@@ -983,6 +1017,7 @@ function placeSheet() {
 function updateFrameUI() {
   placeSheet();
   if (!tl.on) return;
+  writeHash();
   const frames = tlFrames();
   const [main, sub] = frameLabel(curFrame());
   $('frame-main').textContent = main;
@@ -1089,13 +1124,13 @@ async function init() {
   const ORDER = ['63000', '65000', '10017', '68000', '10004', '10018', '10005', '66000', '10007', '10008', '10009', '10010', '10020', '67000', '64000', '10013', '10002', '10015', '10014', '10016', '09020', '09007'];
   const ccs = [...ORDER.filter((c) => META.villageCounties.includes(c)), ...META.villageCounties.filter((c) => !ORDER.includes(c))];
   $('sel-county').innerHTML = `<option value="">選擇縣市…</option>${ccs.map((c) => `<option value="${c}">${esc(META.counties[c].name)}</option>`).join('')}`;
-  $('sel-county').addEventListener('change', (e) => { if (e.target.value) location.hash = `#${e.target.value}`; });
-  $('sel-town').addEventListener('change', (e) => { location.hash = `#${e.target.value || state.county}`; });
+  $('sel-county').addEventListener('change', (e) => { if (e.target.value) location.hash = hashOf(e.target.value); });
+  $('sel-town').addEventListener('change', (e) => { location.hash = hashOf(e.target.value || state.county); });
   $('sel-period').addEventListener('change', (e) => { state.period = +e.target.value; rerender(); });
   $('sheet-close').addEventListener('click', closeSheet);
   $('sheet-body').addEventListener('click', (e) => {
     const goBtn = e.target.closest('[data-go]');
-    if (goBtn) { location.hash = `#${goBtn.dataset.go}`; return; }
+    if (goBtn) { location.hash = hashOf(goBtn.dataset.go); return; }
     const li = e.target.closest('li[data-code]');
     if (li) {
       selectArea(li.dataset.code);
