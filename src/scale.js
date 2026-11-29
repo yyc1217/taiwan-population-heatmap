@@ -79,7 +79,7 @@ const sig2 = (v) => {
 export function colorFn() {
   const r = RAMPS;
   const m = metric();
-  // births run along one sequential ramp: its lower half below the centre, upper half above
+  // births run along one sequential red ramp: its lower half below the centre, upper half above
   const seqI = isBirth(m) ? piecewise(interpolateLab, r.seq) : null;
   const coldI = seqI ? (t) => seqI(t / 2) : piecewise(interpolateLab, [...r.cold, r.mid]);
   const hotI = seqI ? (t) => seqI(0.5 + t / 2) : piecewise(interpolateLab, [r.mid, ...r.hot]);
