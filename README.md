@@ -80,6 +80,14 @@ BASE_URL=https://yyc1217.github.io/taiwan-population-heatmap/ npm test   # 測�
 
 `tests/smoke.mjs` 會檢查全國／縣市／鄉鎮市區三層的瀏覽、資訊卡與走勢圖、指標與色階切換、地名開關、排行、鄰近比較、播放、分享連結，以及畫面寬度與主控台錯誤。部署流程會先跑這些測試，失敗就不會部署。
 
+## 分享預覽圖
+
+`public/og.png` 是貼到 LINE、Facebook 等社群時顯示的預覽圖。資料更新後如果想換新的圖：
+
+```sh
+npm run build && (npx vite preview --port 4173 &) && node scripts/make_og.mjs
+```
+
 ## 部署
 
 推送到 `main` 後，`.github/workflows/pages.yml` 會建置並部署到 GitHub Pages。第一次使用時，要先到 repo 的 Settings → Pages 把 Source 設為「GitHub Actions」。
