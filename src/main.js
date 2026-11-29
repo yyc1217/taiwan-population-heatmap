@@ -113,6 +113,8 @@ const fmtDelta = (v) => {
 const period = () => META.periods[state.period];
 const metric = () => METRIC_OF[state.kind][state.unit];
 const fmtVal = (v, m = metric()) => (isCount(m) ? fmtDelta(v) : fmtPct(v));
+// legend limits are rounded, so print them without a trailing ".0"
+const fmtLimit = (v, m = metric()) => (isCount(m) ? fmtDelta(v) : fmtPct(v).replace('.0%', '%'));
 const rocLabel = (ym) => `${+ym.slice(0, -2)}年${+ym.slice(-2)}月`;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -141,6 +143,14 @@ function currentScale() {
   return META.scales.village[key][pid][metric()];
 }
 
+// round a positive limit up to an easy-to-read value: 352 -> 400, 5,927 -> 6,000, 12.5% -> 15%
+function niceCeil(x) {
+  if (!(x > 0)) return x;
+  const mag = 10 ** Math.floor(Math.log10(x));
+  const step = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((k) => k * mag >= x * (1 - 1e-9));
+  return step * mag;
+}
+
 function colorFn() {
   const r = RAMPS;
   const coldI = piecewise(interpolateLab, [...r.cold, r.mid]);
@@ -148,6 +158,8 @@ function colorFn() {
   let { lo, hi } = currentScale();
   if (lo >= 0) lo = -Math.max(hi * 0.1, 1e-4);
   if (hi <= 0) hi = Math.max(-lo * 0.1, 1e-4);
+  lo = -niceCeil(-lo);
+  hi = niceCeil(hi);
   const fn = (v) => {
     if (v == null || Number.isNaN(v)) return null;
     if (v < 0) return coldI(1 - Math.min(v / lo, 1));
@@ -343,7 +355,7 @@ function drawLegend(color) {
     <div class="scale">
       <div class="ends">${esc(METRIC[metric()])}・${esc(period().label)}・${esc(baseTxt)}基準</div>
       <div class="ramp" style="background:linear-gradient(90deg, ${stops.join(',')})"></div>
-      <div class="ticks"><span>減少 ≤${fmtVal(color.lo)}</span><span>0</span><span>≥${fmtVal(color.hi)} 增加</span></div>
+      <div class="ticks"><span>減少 ≤${fmtLimit(color.lo)}</span><span>0</span><span>≥${fmtLimit(color.hi)} 增加</span></div>
     </div>
     <div class="nd"><i></i>無資料</div>`;
   $('legend').title = `色階上下限為${baseTxt}（人口 ≥ 200 的${unit}）的第 5 與第 95 百分位數`;
@@ -481,7 +493,7 @@ function openAbout() {
     <p><b>社會增加數</b>＝期間內遷入 − 遷出的人數，只看人口移動，不含出生與死亡。遷入遷出包含跨縣市、跨區，以及同區內不同里之間的遷移。<b>社會增加率</b>＝社會增加數 ÷ 期初人口。</p>
     <p>「人數」容易受區域大小影響，人口多的地方數字自然大；「比率」則能比較大小不同的區域。</p>
     <h3>色階基準</h3>
-    <p>色階的上下限取該基準中各區域（人口 200 人以上）的第 5 與第 95 百分位數，超過的區域顯示為最深色。「全國基準」（預設）用全國所有的里，各縣市、各鄉鎮市區的色階上下限都相同，顏色可以直接互相比較；「縣市基準」只用該縣市的里，比較容易看出縣市內部的差異；在鄉鎮市區頁面還可以選「鄉鎮基準」，只用該鄉鎮市區的里。</p>
+    <p>色階的上下限取該基準中各區域（人口 200 人以上）的第 5 與第 95 百分位數，再往外取整數（例如 352 人取成 400 人、12.5% 取成 15%），超過的區域顯示為最深色。「全國基準」（預設）用全國所有的里，各縣市、各鄉鎮市區的色階上下限都相同，顏色可以直接互相比較；「縣市基準」只用該縣市的里，比較容易看出縣市內部的差異；在鄉鎮市區頁面還可以選「鄉鎮基準」，只用該鄉鎮市區的里。</p>
     <h3>資料</h3>
     <p>人口：<a href="https://www.ris.gov.tw/app/portal/346" target="_blank" rel="noopener">內政部戶政司</a> 戶籍人口統計開放資料（ODRP013 各村里現住人口數、ODRP011 各村里遷入遷出統計），每月自動更新，目前資料到 ${rocLabel(META.end)}。目前期間：${rocLabel(p.start)} → ${rocLabel(p.end)}。</p>
     <p>原始資料與處理程式都公開在 <a href="https://github.com/yyc1217/taiwan-population-heatmap/tree/main/data/raw" target="_blank" rel="noopener">GitHub</a>，可自由下載使用。</p>
