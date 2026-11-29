@@ -258,5 +258,7 @@ export function openAbout() {
         <li>人口很少的里（200 人以下），比率容易因為少數人進出而大幅變動。</li>
       </ul>
     </details>
+
+    <p class="source">原始碼與原始資料：${ext('https://github.com/yyc1217/taiwan-population-heatmap', 'github.com/yyc1217/taiwan-population-heatmap')}</p>
   </div>`);
 }
