@@ -301,7 +301,7 @@ export function drawLegend(color) {
       ${legendTicks(color)}
     </div>
     <div class="nd"><i></i>無資料</div>`;
-  $('legend').title = `色階上下限取${baseTxt}（人口 ≥ 200 的${unit}）第 5 與第 95 百分位數中離中間值較遠者，兩邊對稱`;
+  $('legend').title = `色階上下限取${baseTxt}（人口 ≥ 200 的${unit}）第 5 與第 95 百分位數中離中間值較遠者，兩邊對稱${color.log ? '（對數色階：以中位數的倍數計）' : ''}`;
 }
 
 // the three legend ticks: low end, centre, high end

@@ -69,6 +69,13 @@ function ageRecOf(d) {
   return [a0[0], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, a[1] / a[0] - a0[1] / a0[0], a[2] / a[0] - a0[2] / a0[0]];
 }
 
+// two significant digits: 151.2 -> 150, 15120 -> 15000
+const sig2 = (v) => {
+  if (!(v > 0)) return v;
+  const p = 10 ** (Math.floor(Math.log10(v)) - 1);
+  return Math.round(v / p) * p;
+};
+
 export function colorFn() {
   const r = RAMPS;
   const coldI = piecewise(interpolateLab, [...r.cold, r.mid]);
@@ -77,6 +84,7 @@ export function colorFn() {
   let { lo, hi } = sc;
   const m = metric();
   let center = 0;
+  let logScale = false;
   if (isAge(m) && !ageChange()) {
     // shares diverge from the national share; limits rounded out to whole percent
     // symmetric around it, so equal distances get equally deep colours
@@ -94,8 +102,12 @@ export function colorFn() {
       lo = Math.max(center - r, 0);
       hi = center + r;
     } else {
-      lo = Math.min(Math.floor(lo), center - 0.1);
-      hi = Math.max(niceCeil(hi), center + 0.1);
+      // counts: log scale, symmetric around the median in ratio terms (÷10 is as blue as ×10 is red)
+      center = Math.max(center, 1);
+      const f = Math.min(niceCeil(Math.max(hi / center, lo > 0 ? center / lo : 1, 2)), 1000);
+      lo = sig2(center / f);
+      hi = sig2(center * f);
+      logScale = true;
     }
   } else {
     // symmetric around 0: a loss of 1,200 is as deep blue as a gain of 1,200 is red
@@ -103,15 +115,19 @@ export function colorFn() {
     lo = -r;
     hi = r;
   }
+  // position on the ramp is measured in log space for the log scale (counts ≤ lo are all deepest blue)
+  const tf = logScale ? (v) => Math.log(Math.max(v, lo)) : (v) => v;
+  const [tl0, tc, th] = [tf(lo), tf(center), tf(hi)];
   const fn = (v) => {
     if (v == null || Number.isNaN(v)) return null;
-    const d = v - center;
-    if (d < 0) return coldI(1 - Math.min(d / (lo - center), 1));
-    return hotI(Math.min(d / (hi - center), 1));
+    const d = tf(v) - tc;
+    if (d < 0) return coldI(1 - Math.min(d / (tl0 - tc), 1));
+    return hotI(Math.min(d / (th - tc), 1));
   };
   fn.lo = lo;
   fn.hi = hi;
   fn.center = center;
+  fn.log = logScale;
   fn.coldI = coldI;
   fn.hotI = hotI;
   return fn;
