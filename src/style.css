@@ -174,9 +174,34 @@ table.facts td:last-child { text-align: right; }
 .rank li .val { font-variant-numeric: tabular-nums; font-weight: 600; }
 .about p { line-height: 1.6; font-size: 14px; }
 .about h3 { font-size: 15px; margin: 14px 0 4px; }
+.about .sub { margin-bottom: 4px; }
+.about h3 { font-size: 16px; margin: 16px 0 6px; }
+.about ul { margin: 0; padding-left: 1.2em; font-size: 14px; line-height: 1.65; }
+.about li + li { margin-top: 4px; }
+.about .key, .about .howto { list-style: none; padding: 0; }
+.about .key li { display: flex; align-items: center; gap: 10px; }
+.about .key .sw { width: 18px; height: 18px; border-radius: 4px; flex: none; border: 1px solid rgba(0, 0, 0, .08); }
+.about .key .sw.nd { background: repeating-linear-gradient(45deg, var(--nodata) 0 2px, var(--surface) 2px 4px); border-color: var(--nodata); }
+.about .howto li { padding-left: 0; }
+.about .hint { font-size: 13px; color: var(--text-2); margin: 6px 0 0; }
+.about details { border-top: 1px solid var(--line); margin-top: 12px; }
+.about details:last-of-type { border-bottom: 1px solid var(--line); }
+.about summary {
+  cursor: pointer; list-style: none; padding: 12px 0; font-size: 16px; font-weight: 700;
+  display: flex; justify-content: space-between; align-items: center;
+}
+.about summary::-webkit-details-marker { display: none; }
+.about summary::after { content: '＋'; color: var(--accent); font-weight: 700; }
+.about details[open] summary::after { content: '－'; }
+.about details > *:last-child { margin-bottom: 14px; }
+.about details p { margin: 0 0 8px; }
+.about table.defs { width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 10px; }
+.about table.defs th { text-align: left; white-space: nowrap; vertical-align: top; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); }
+.about table.defs td { padding: 8px 0; border-bottom: 1px solid var(--line); line-height: 1.5; }
+.about table.defs small { display: block; color: var(--text-2); font-size: 12px; }
 .about .bases { margin: 6px 0 10px; font-size: 14px; line-height: 1.6; }
 .about .bases dt { font-weight: 700; margin-top: 8px; }
-.about .bases dd { margin: 2px 0 0; padding-left: 10px; border-left: 3px solid var(--line); color: var(--text); }
+.about .bases dd { margin: 2px 0 0; padding-left: 10px; border-left: 3px solid var(--line); }
 
 /* playback */
 .pill-play {
