@@ -140,31 +140,52 @@ export function draw() {
     labels = vills
       .filter((f) => data[f.properties.code])
       .map((f) => ({ text: data[f.properties.code].n, xy: path.centroid(mainPart(f)), area: path.area(f), minK: 0 }));
-  } else if (PANEL_COUNTIES.has(state.county)) {
-    // small multiples: each town (island group) fitted into its own cell with its name on top
+  } else if (state.county in PANEL_COUNTIES) {
+    // small multiples: each panel (a town, or a group of towns) fitted into its own cell, name on top
     const { topo } = cache[state.county].geo;
     const vills = feature(topo, topo.objects.pdmaptw).features;
     const towns = feature(topo, topo.objects.town).features.sort((a, b) => a.properties.code.localeCompare(b.properties.code));
+    const panels = PANEL_COUNTIES[state.county] ?? towns.map((t) => ({ name: t.properties.name.slice(3), towns: [t.properties.code] }));
     // island counties have no land neighbours, so no +/- ring: use the whole map but the tools column
     const [[x0, y0], [x1, y1]] = [[12, 12], [w - TOOLS, h - 12]];
-    const n = towns.length;
-    const cols = n <= 2 ? (x1 - x0 > y1 - y0 ? n : 1) : 2;
-    const rows = Math.ceil(n / cols);
+    // rows: a wide panel fills a row (and gets more height); other panels go two to a row
+    const rowsOf = [];
+    for (const p of panels) {
+      const last = rowsOf.at(-1);
+      if (!p.wide && last && !last.wide && last.items.length < 2) last.items.push(p);
+      else rowsOf.push({ wide: !!p.wide, items: [p] });
+    }
     const GAP = 10, HEAD = 22;
+    const weight = (r) => (r.wide ? 1.6 : 1);
+    const unitH = (y1 - y0 - GAP * (rowsOf.length - 1)) / rowsOf.reduce((t, r) => t + weight(r), 0);
     groups = [];
-    const cw = (x1 - x0 - GAP * (cols - 1)) / cols, ch = (y1 - y0 - GAP * (rows - 1)) / rows;
-    towns.forEach((t, i) => {
-      const cx = x0 + (i % cols) * (cw + GAP), cy = y0 + Math.floor(i / cols) * (ch + GAP);
-      const fs = vills.filter((f) => townOf(f.properties.code) === t.properties.code);
-      // fit to the villages, and clip islets outside the cell
-      const proj = geoMercator().fitExtent([[cx + 8, cy + HEAD + 4], [cx + cw - 8, cy + ch - 8]], fitShape(fs)).clipExtent([[cx + 1, cy + HEAD], [cx + cw - 1, cy + ch - 1]]);
-      const path = geoPath(proj);
-      if (i === 0) store.cmpView = { proj };
-      groups.push({ features: fs, path });
-      outlines.push({ geom: { type: 'FeatureCollection', features: [t] }, path });
-      gInsetFrames.append('rect').attr('class', 'inset-frame').attr('x', cx).attr('y', cy).attr('width', cw).attr('height', ch).attr('rx', 8);
-      gInsetFrames.append('text').attr('class', 'label panel-title').attr('x', cx + 10).attr('y', cy + 16).text(t.properties.name.slice(3));
-      for (const f of fs) if (dataOf(f.properties.code)) labels.push({ text: dataOf(f.properties.code).n, xy: path.centroid(mainPart(f)), area: path.area(f), minK: 0 });
+    let cy = y0;
+    rowsOf.forEach((row) => {
+      const ch = unitH * weight(row);
+      const cols = row.wide ? 1 : 2;
+      const cw = (x1 - x0 - GAP * (cols - 1)) / cols;
+      row.items.forEach((pan, k) => {
+        const cx = x0 + k * (cw + GAP);
+        const inPanel = (code) => pan.towns.includes(townOf(code));
+        const fs = vills.filter((f) => inPanel(f.properties.code));
+        // fit to the villages, and clip islets outside the cell
+        const proj = geoMercator().fitExtent([[cx + 8, cy + HEAD + 4], [cx + cw - 8, cy + ch - 8]], fitShape(fs)).clipExtent([[cx + 1, cy + HEAD], [cx + cw - 1, cy + ch - 1]]);
+        const path = geoPath(proj);
+        if (!store.cmpView) store.cmpView = { proj };
+        groups.push({ features: fs, path });
+        const tg = topo.objects.town;
+        const own = (g) => g && pan.towns.includes(g.properties.code);
+        outlines.push({ geom: mesh(topo, tg, (a, b) => own(a) || own(b)), path });
+        gInsetFrames.append('rect').attr('class', 'inset-frame').attr('x', cx).attr('y', cy).attr('width', cw).attr('height', ch).attr('rx', 8);
+        gInsetFrames.append('text').attr('class', 'label panel-title').attr('x', cx + 10).attr('y', cy + 16).text(pan.name);
+        if (pan.towns.length > 1) {
+          // several towns in one panel: label the towns, as on other county maps
+          for (const t of towns.filter((t) => own(t))) labels.push({ text: t.properties.name.slice(3), xy: path.centroid(mainPart(t)), area: path.area(t), minK: 0 });
+        } else {
+          for (const f of fs) if (dataOf(f.properties.code)) labels.push({ text: dataOf(f.properties.code).n, xy: path.centroid(mainPart(f)), area: path.area(f), minK: 0 });
+        }
+      });
+      cy += ch + GAP;
     });
   } else {
     const { topo } = cache[state.county].geo;

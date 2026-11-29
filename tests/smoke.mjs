@@ -68,6 +68,9 @@ try {
   await settle(page);
   check('tapping the 連江縣 box opens the county', (await page.evaluate(() => location.hash)).startsWith('#09007?'));
   check('連江縣 shows one panel per township', (await page.locator('#map .panel-title').count()) === 4);
+  await page.goto(`${BASE}#10016`, { waitUntil: 'networkidle' });
+  await page.reload({ waitUntil: 'networkidle' });
+  check('澎湖縣 shows the main islands, 望安 and 七美 as panels', (await page.$$eval('#map .panel-title', (t) => t.map((x) => x.textContent).join('/'))) === '澎湖本島/望安鄉/七美鄉');
   await page.goto(BASE, { waitUntil: 'networkidle' });
 
   // --- national -> county -> town -> village card
