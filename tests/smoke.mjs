@@ -215,9 +215,11 @@ try {
   check('closing playback restores the period view', await page.isVisible('#sel-period'));
 
   // --- each place has its own static page: title, summary and links readable without JavaScript
-  const raw = await (await other.request.get(`${BASE}${encodeURI('桃園市/中壢區/')}`)).text();
+  // fetched by the page (not by JavaScript rendering), so this is what a crawler receives
+  const fetchText = (u) => other.evaluate((x) => fetch(x).then((r) => r.text()), u);
+  const raw = await fetchText(`${BASE}${encodeURI('桃園市/中壢區/')}`);
   check('town page is served with its own title and summary', raw.includes('<title>中壢區人口變化熱圖（桃園市）') && raw.includes('<h1>桃園市中壢區人口變化</h1>') && raw.includes('application/ld+json'));
-  const sitemap = await (await other.request.get(`${BASE}sitemap.xml`)).text();
+  const sitemap = await fetchText(`${BASE}sitemap.xml`);
   check('sitemap lists the national, county and town pages', (sitemap.match(/<loc>/g) ?? []).length === 391);
   await other.goto(`${BASE}桃園市/中壢區/`, { waitUntil: 'networkidle' });
   await settle(other, 800);
