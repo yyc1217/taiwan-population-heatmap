@@ -1057,5 +1057,12 @@
    "rows": 7781,
    "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP013/11510"
   }
+ },
+ "ODRP014": {
+  "11510": {
+   "fetched": "2026-11-29T08:07:26Z",
+   "rows": 7781,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP014/11510"
+  }
  }
 }

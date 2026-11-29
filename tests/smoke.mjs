@@ -87,6 +87,20 @@ try {
   await page.click('#seg-unit button[data-v="n"]');
   await page.click('#seg-base button[data-v="national"]');
 
+  // --- age structure
+  await page.click('#seg-kind button[data-v="a"]');
+  check('age structure shows the 65+ share', (await text(page, '#legend .ends')).startsWith('65歲以上人口比例'));
+  check('age legend is centred on the national share', (await text(page, '#legend .ticks')).includes('全國'));
+  check('playback is hidden for the age structure', await page.isHidden('#btn-play'));
+  await page.click('#seg-unit button[data-v="r"]');
+  check('age toggle switches to 0–14', (await text(page, '#legend .ends')).startsWith('0–14歲人口比例'));
+  await tapBiggest(page);
+  await settle(page, 800);
+  check('age card shows both shares', (await page.locator('#sheet-body .kpi').count()) === 2);
+  await page.click('#sheet-close');
+  await page.click('#seg-kind button[data-v="p"]');
+  await page.click('#seg-unit button[data-v="n"]');
+
   // --- name labels toggle
   const before = await page.locator('#map text.label:not([display="none"])').count();
   await page.click('#btn-labels');

@@ -91,6 +91,24 @@ def main():
                         bad(ym, f"{len(off)} villages have an implausible implied natural increase (e.g. {off[:3]})")
         prev = pop
 
+    # age structure: the latest ODRP014 month must add up and agree with ODRP013
+    age_dir = os.path.join(RAW, "ODRP014")
+    age_months = sorted(f[:5] for f in os.listdir(age_dir) if f.endswith(".csv.gz")) if os.path.isdir(age_dir) else []
+    if age_months:
+        ym = age_months[-1]
+        rows = load("ODRP014", ym)
+        pop = {r["district_code"]: int(r["people_total"]) for r in load("ODRP013", ym)}
+        off = 0
+        for r in rows:
+            ages = [k for k in r if k.startswith("people_age_")]
+            if len(ages) < 200:
+                bad(ym, f"ODRP014 has only {len(ages)} age fields")
+                break
+            if sum(int(r[k]) for k in ages) != int(r["people_total"]) or pop.get(r["district_code"]) != int(r["people_total"]):
+                off += 1
+        if off > 20:
+            bad(ym, f"ODRP014: {off} villages whose ages do not add up to the population")
+
     if problems:
         print(f"Data check FAILED ({len(problems)} problems):")
         for p in problems:

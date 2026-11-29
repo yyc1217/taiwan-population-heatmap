@@ -12,6 +12,7 @@
 |---|---|---|
 | `ODRP013/` | 現住人口數按性別及原住民身分分（新增區域代碼），各村里每月 | `https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP013/{民國年月}` |
 | `ODRP011/` | 遷入遷出統計表（新增區域代碼），各村里每月 | `https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP011/{民國年月}` |
+| `ODRP014/` | 村里戶數、單一年齡人口（新增區域代碼），各村里；只保存最新月份 | `https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP014/{民國年月}` |
 
 資料自民國 107 年 1 月起提供。
 

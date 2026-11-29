@@ -7,12 +7,14 @@ records the source URL and download time of each file.
 
   ODRP013  各村里現住人口數（新增區域代碼）   people_total per village
   ODRP011  各村里遷入遷出統計（新增區域代碼） in/out migration per village
+  ODRP014  村里戶數、單一年齡人口（新增區域代碼） single-year ages per village (latest month only)
 
 Usage:
   fetch_ris.py <dataset> <yyymm> [<yyymm> ...]   specific months
   fetch_ris.py <dataset> <from>-<to>             a range of months
   fetch_ris.py --update                          every month after the latest stored one,
-                                                 for both datasets, until the API has no more
+                                                 for ODRP013/ODRP011, until the API has no more;
+                                                 plus ODRP014 for the latest ODRP013 month
 """
 import csv, gzip, io, json, os, sys, time, urllib.request
 from datetime import datetime, timezone
@@ -124,6 +126,10 @@ def update(man):
         while m <= this_month and fetch(ds, m, man):
             added += 1
             m = ym_add(m, 1)
+    # age structure: only the latest month is shown, so fetch just that one (about 1.3 MB)
+    last = latest("ODRP013")
+    if last and not os.path.exists(path_of("ODRP014", last)) and fetch("ODRP014", last, man):
+        added += 1
     print("new files:", added)
 
 

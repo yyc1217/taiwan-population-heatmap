@@ -7,11 +7,15 @@ import { feature, merge, mesh, neighbors } from 'topojson-client';
 
 // ---------- constants ----------
 const F = { ps: 0, pe: 1, nat: 2, soc: 3, adj: 4, g: 5, s: 6 };
-const METRIC = { n: '人口增加數', g: '人口增長率', c: '社會增加數', s: '社會增加率' };
-const METRIC_OF = { p: { n: 'n', r: 'g' }, s: { n: 'c', r: 's' } }; // kind × unit -> metric
+const METRIC = { n: '人口增加數', g: '人口增長率', c: '社會增加數', s: '社會增加率', o: '65歲以上人口比例', y: '0–14歲人口比例' };
+// kind × unit -> metric; for the age structure (a) the "unit" picks the age group
+const METRIC_OF = { p: { n: 'n', r: 'g' }, s: { n: 'c', r: 's' }, a: { n: 'o', r: 'y' } };
 const isCount = (m) => m === 'n' || m === 'c';
-// value of metric m for a packed record [ps, pe, nat, soc, adj, g, s]
-const val = (rec, m) => (rec == null ? null : m === 'n' ? rec[1] - rec[0] - rec[4] : m === 'c' ? rec[3] : rec[F[m]]);
+const isAge = (m) => m === 'o' || m === 'y';
+// value of metric m for a packed record [ps, pe, nat, soc, adj, g, s] (age records: see ageRec)
+const val = (rec, m) => (rec == null ? null : m === 'n' ? rec[1] - rec[0] - rec[4] : m === 'c' ? rec[3] : m === 'o' ? rec[7] : m === 'y' ? rec[8] : rec[F[m]]);
+// age record from [population, 65+, 0–14]: shaped like a period record so lists and ranks work
+const ageRec = (a) => (a && a[0] > 0 ? [a[0], a[0], 0, 0, 0, 0, 0, a[1] / a[0], a[2] / a[0], a[1], a[2]] : null);
 const INSETS = { '09007': '連江縣', '09020': '金門縣' };
 const IN_MAIN = new Set(['09020060']); // 烏坵鄉 sits far from Kinmen; draw it in place on the main map
 const inInset = (code) => !IN_MAIN.has(code) && INSETS[code.slice(0, 5)];
@@ -122,9 +126,10 @@ const fmtDelta = (v) => {
 };
 const period = () => META.periods[state.period];
 const metric = () => METRIC_OF[state.kind][state.unit];
-const fmtVal = (v, m = metric()) => (isCount(m) ? fmtDelta(v) : fmtPct(v));
+const fmtShare = (v) => (v == null ? '—' : `${(v * 100).toFixed(1)}%`);
+const fmtVal = (v, m = metric()) => (isAge(m) ? fmtShare(v) : isCount(m) ? fmtDelta(v) : fmtPct(v));
 // legend limits are rounded, so print them without a trailing ".0"
-const fmtLimit = (v, m = metric()) => (isCount(m) ? fmtDelta(v) : fmtPct(v).replace('.0%', '%'));
+const fmtLimit = (v, m = metric()) => (isAge(m) ? `${Math.round(v * 100)}%` : isCount(m) ? fmtDelta(v) : fmtPct(v).replace('.0%', '%'));
 const rocLabel = (ym) => `${+ym.slice(0, -2)}年${+ym.slice(-2)}月`;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -164,6 +169,7 @@ function pct(vals, q) {
 }
 
 function currentScale() {
+  if (isAge(metric())) return ageScale();
   if (tl.on) return tlScale();
   const pid = period().id;
   if (!state.county) return META.scales.town[pid][metric()];
@@ -179,6 +185,16 @@ function currentScale() {
   return META.scales.village[key][pid][metric()];
 }
 
+// age shares: national scales are precomputed, county / town / compared areas computed here
+function ageScale() {
+  const m = metric();
+  if (!state.county) return META.age.scales.town[m];
+  if (base() === 'national') return META.age.scales.village[m];
+  const list = base() === 'county' ? Object.values(cache[state.county].data) : shownVillages().map(([, d]) => d);
+  const vals = list.filter((d) => d.a && d.a[0] >= 200).map((d) => (m === 'o' ? d.a[1] : d.a[2]) / d.a[0]).sort((a, b) => a - b);
+  return { lo: pct(vals, 0.05), hi: pct(vals, 0.95) };
+}
+
 // round a positive limit up to an easy-to-read value: 352 -> 400, 5,927 -> 6,000, 12.5% -> 15%
 function niceCeil(x) {
   if (!(x > 0)) return x;
@@ -192,23 +208,35 @@ function colorFn() {
   const coldI = piecewise(interpolateLab, [...r.cold, r.mid]);
   const hotI = piecewise(interpolateLab, [r.mid, ...r.hot]);
   let { lo, hi } = currentScale();
-  if (lo >= 0) lo = -Math.max(hi * 0.1, 1e-4);
-  if (hi <= 0) hi = Math.max(-lo * 0.1, 1e-4);
-  lo = -niceCeil(-lo);
-  hi = niceCeil(hi);
+  const m = metric();
+  let center = 0;
+  if (isAge(m)) {
+    // shares diverge from the national share; limits rounded out to whole percent
+    center = META.age.avg[m];
+    lo = Math.min(Math.floor(lo * 100) / 100, center - 0.01);
+    hi = Math.max(Math.ceil(hi * 100) / 100, center + 0.01);
+  } else {
+    if (lo >= 0) lo = -Math.max(hi * 0.1, 1e-4);
+    if (hi <= 0) hi = Math.max(-lo * 0.1, 1e-4);
+    lo = -niceCeil(-lo);
+    hi = niceCeil(hi);
+  }
   const fn = (v) => {
     if (v == null || Number.isNaN(v)) return null;
-    if (v < 0) return coldI(1 - Math.min(v / lo, 1));
-    return hotI(Math.min(v / hi, 1));
+    const d = v - center;
+    if (d < 0) return coldI(1 - Math.min(d / (lo - center), 1));
+    return hotI(Math.min(d / (hi - center), 1));
   };
   fn.lo = lo;
   fn.hi = hi;
+  fn.center = center;
   fn.coldI = coldI;
   fn.hotI = hotI;
   return fn;
 }
 
 const recOf = (code) => {
+  if (state.kind === 'a') return ageRec(state.county ? dataOf(code)?.a : TOWNS[code]?.a);
   if (tl.on) {
     const se = seriesOf(code);
     if (!se) return null;
@@ -520,9 +548,11 @@ function drawLegend(color) {
   const baseTxt = !state.county ? '全國鄉鎮市區' : base() === 'national' ? '全國各里' : base() === 'compare' ? '比較範圍各里' : base() === 'town' ? `${townNameOf(state.town).slice(3)}各里` : `${META.counties[state.county].name}各里`;
   $('legend').innerHTML = `
     <div class="scale">
-      <div class="ends">${esc(METRIC[metric()])}・${tl.on ? (tl.mode === 'cum' ? '累計' : tl.step === 'year' ? '每年' : '每月') : esc(period().label)}・${esc(baseTxt)}基準</div>
+      <div class="ends">${esc(METRIC[metric()])}・${isAge(metric()) ? esc(META.age.label) : tl.on ? (tl.mode === 'cum' ? '累計' : tl.step === 'year' ? '每年' : '每月') : esc(period().label)}・${esc(baseTxt)}基準</div>
       <div class="ramp" style="background:linear-gradient(90deg, ${stops.join(',')})"></div>
-      <div class="ticks"><span>減少 ≤${fmtLimit(color.lo)}</span><span>0</span><span>≥${fmtLimit(color.hi)} 增加</span></div>
+      ${isAge(metric())
+        ? `<div class="ticks"><span>較低 ≤${fmtLimit(color.lo)}</span><span>全國 ${fmtShare(color.center)}</span><span>≥${fmtLimit(color.hi)} 較高</span></div>`
+        : `<div class="ticks"><span>減少 ≤${fmtLimit(color.lo)}</span><span>0</span><span>≥${fmtLimit(color.hi)} 增加</span></div>`}
     </div>
     <div class="nd"><i></i>無資料</div>`;
   $('legend').title = `色階上下限為${baseTxt}（人口 ≥ 200 的${unit}）的第 5 與第 95 百分位數`;
@@ -702,15 +732,23 @@ function aggRec(towns, isCounty) {
 
 function openCompare(keepScroll = false) {
   const units = [];
-  if (state.town) for (const t of [state.town, ...state.extra]) units.push({ name: shortTown(t), rec: aggRec([t]) });
+  if (state.town) for (const t of [state.town, ...state.extra]) units.push({ name: shortTown(t), towns: [t], rec: aggRec([t]) });
   else {
-    units.push({ name: META.counties[state.county].name, rec: aggRec(null, state.county) });
-    for (const L of layerInfo()) units.push({ name: L.label, detail: L.names, rec: aggRec(L.towns) });
+    units.push({ name: META.counties[state.county].name, county: state.county, rec: aggRec(null, state.county) });
+    for (const L of layerInfo()) units.push({ name: L.label, detail: L.names, towns: L.towns, rec: aggRec(L.towns) });
   }
   const m = metric();
+  if (isAge(m)) {
+    // age structure: sum [population, 65+, 0–14] of the towns (or the county)
+    const sumAge = (as) => (as.length ? [0, 1, 2].map((j) => as.reduce((t, a) => t + a[j], 0)) : null);
+    const ageOf = (u) => ageRec(u.county ? META.counties[u.county].a : sumAge(u.towns.map((t) => TOWNS[t]?.a).filter(Boolean)));
+    for (const u of units) u.rec = ageOf(u);
+  }
   units.sort((a, b) => (val(b.rec, m) ?? -Infinity) - (val(a.rec, m) ?? -Infinity));
-  const cols = [['期初人口', (r) => fmtInt(r[0])], ['期末人口', (r) => fmtInt(r[1])], ['人口增加數', (r) => fmtVal(val(r, 'n'), 'n'), 'n'], ['人口增長率', (r) => fmtVal(val(r, 'g'), 'g'), 'g'], ['社會增加數', (r) => fmtVal(val(r, 'c'), 'c'), 'c'], ['社會增加率', (r) => fmtVal(val(r, 's'), 's'), 's']];
-  const when = tl.on ? frameLabel(curFrame()).join(' ') : `${period().label}（${rocLabel(period().start)} → ${rocLabel(period().end)}）`;
+  const cols = isAge(m)
+    ? [['總人口', (r) => fmtInt(r[0])], ['65歲以上', (r) => fmtInt(r[9])], ['65歲以上比例', (r) => fmtShare(r[7]), 'o'], ['0–14歲比例', (r) => fmtShare(r[8]), 'y']]
+    : [['期初人口', (r) => fmtInt(r[0])], ['期末人口', (r) => fmtInt(r[1])], ['人口增加數', (r) => fmtVal(val(r, 'n'), 'n'), 'n'], ['人口增長率', (r) => fmtVal(val(r, 'g'), 'g'), 'g'], ['社會增加數', (r) => fmtVal(val(r, 'c'), 'c'), 'c'], ['社會增加率', (r) => fmtVal(val(r, 's'), 's'), 's']];
+  const when = isAge(m) ? `資料時間 ${META.age.label}` : tl.on ? frameLabel(curFrame()).join(' ') : `${period().label}（${rocLabel(period().start)} → ${rocLabel(period().end)}）`;
   openSheet(`<h2>比較表</h2><div class="sub">${esc(when)}・依${METRIC[m]}排序</div>
     <div class="cmp-table"><table><thead><tr><th>區域</th>${cols.map(([h, , k]) => `<th${k === m ? ' class="on"' : ''}>${h}</th>`).join('')}</tr></thead>
     <tbody>${units.map((u) => `<tr><th>${esc(u.name)}${u.detail ? `<small>${esc(u.detail)}</small>` : ''}</th>${cols.map(([, f, k]) => `<td${k === m ? ' class="on"' : ''}>${u.rec ? f(u.rec) : '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
@@ -791,9 +829,26 @@ function selectArea(code, keepScroll = false) {
     const se = seriesOf(code), [m, q] = curFrame(), b = se ? tlBase(se, q) : q;
     sub = `${rocLabel(TLMETA.months[Math.max(b, 0)])} → ${rocLabel(TLMETA.months[m])}（${tl.mode === 'cum' ? '累計' : '當期'}）`;
   }
+  if (isAge(metric())) sub = `資料時間：${esc(META.age.label)}（戶籍人口）`;
   let html = `<h2>${esc(name)}</h2><div class="sub">${sub}</div>${trendHtml(code)}`;
 
-  if (!rec) {
+  if (isAge(metric())) {
+    if (!rec) html += `<p class="note">無資料。</p>`;
+    else {
+      const cur = metric();
+      const kpi = (m) => `<div class="kpi${cur === m ? ' on' : ''}"><div class="k">${METRIC[m]}</div><div class="v"><i style="background:${cur === m ? color(val(rec, m)) : 'transparent'}"></i>${fmtShare(val(rec, m))}</div></div>`;
+      const rows = [
+        ['總人口', fmtInt(rec[0])],
+        ['65歲以上人口', fmtInt(rec[9])],
+        ['0–14歲人口', fmtInt(rec[10])],
+        [`全國 65歲以上／0–14歲`, `${fmtShare(META.age.avg.o)}／${fmtShare(META.age.avg.y)}`],
+      ];
+      const r = rankOf(code, state.county ? Object.keys(cache[ccOf(code)].data).map((c) => ({ code: c, rec: recOf(c) })) : unitPool());
+      if (r) rows.push([`${METRIC[cur]} ${state.county ? '縣市內' : '全國'}排名（高→低）`, `${r[0]} / ${r[1]}`]);
+      html += `<div class="kpis">${kpi('o')}${kpi('y')}</div><table class="facts">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`;
+      if (rec[0] < 200) html += `<p class="note">人口少於 200 人，比例容易受少數人影響，解讀時請留意。</p>`;
+    }
+  } else if (!rec) {
     html += `<p class="note">${tl.on ? '此時這個里還沒設立，沒有資料。' : state.county ? '此里在期間起點尚未設立（新設里），無法計算這段期間的增長。可改選較短的期間。' : '無資料。'}</p>`;
   } else {
     const cur = metric();
@@ -849,7 +904,7 @@ function openList(keepScroll = false) {
   const color = colorFn();
   const title = comparing() ? '比較範圍各里' : state.town ? `${townNameOf(state.town)}各里` : state.county ? `${META.counties[state.county].name}各里` : '全國鄉鎮市區';
   const html = `<h2>${esc(title)}排行</h2>
-    <div class="sub">${METRIC[metric()]}・${esc(tl.on ? frameLabel(curFrame()).join(' ') : period().label)}・共 ${items.length} 筆</div>
+    <div class="sub">${METRIC[metric()]}・${esc(isAge(metric()) ? META.age.label : tl.on ? frameLabel(curFrame()).join(' ') : period().label)}・共 ${items.length} 筆</div>
     <div class="list-tabs"><div class="seg" id="seg-sort">
       <button data-v="desc" aria-checked="${state.sort === 'desc'}">由高到低</button>
       <button data-v="asc" aria-checked="${state.sort === 'asc'}">由低到高</button></div></div>
@@ -867,6 +922,7 @@ function openAbout() {
     <p><b>人口增加數</b>＝期末人口 − 期初人口 − 村里界線調整。扣除界線調整，是為了不讓里的合併或分割看起來像人口暴增或暴跌。<b>人口增長率</b>＝人口增加數 ÷ 期初人口。</p>
     <p><b>社會增加數</b>＝期間內遷入 − 遷出的人數，只看人口移動，不含出生與死亡。遷入遷出包含跨縣市、跨區，以及同區內不同里之間的遷移。<b>社會增加率</b>＝社會增加數 ÷ 期初人口。</p>
     <p>「人數」容易受區域大小影響，人口多的地方數字自然大；「比率」則能比較大小不同的區域。</p>
+    <p><b>年齡結構</b>顯示最新月份 65 歲以上與 0–14 歲人口占總人口的比例。顏色以全國比例為中心：紅色代表高於全國，藍色代表低於全國。</p>
     <h3>色階基準</h3>
     <p>色階的上下限取該基準中各區域（人口 200 人以上）的第 5 與第 95 百分位數，再往外取整數（例如 352 人取成 400 人、12.5% 取成 15%），超過的區域顯示為最深色。「全國基準」（預設）用全國所有的里，各縣市、各鄉鎮市區的色階上下限都相同，顏色可以直接互相比較；「縣市基準」只用該縣市的里，比較容易看出縣市內部的差異；在鄉鎮市區頁面還可以選「鄉鎮基準」，只用該鄉鎮市區的里。</p>
     <h3>播放歷年變化</h3>
@@ -886,8 +942,11 @@ function syncControls() {
     for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.v === state[key]));
   }
   $('sel-period').value = String(state.period);
-  $('wrap-period').hidden = tl.on;
-  $('btn-play').hidden = tl.on;
+  const ageMode = state.kind === 'a';
+  $('wrap-period').hidden = tl.on || ageMode;
+  $('btn-play').hidden = tl.on || ageMode;
+  $('seg-unit').querySelector('[data-v="n"]').textContent = ageMode ? '65歲以上' : '人數';
+  $('seg-unit').querySelector('[data-v="r"]').textContent = ageMode ? '0–14歲' : '比率';
   $('timeline').hidden = !tl.on;
   $('frame-label').hidden = !tl.on;
   for (const [id, key] of [['seg-tlmode', 'mode'], ['seg-tlstep', 'step'], ['seg-tlspeed', 'speed']]) {
@@ -973,6 +1032,7 @@ async function go() {
   }
   $('loading').hidden = true;
   // the URL says whether playback is open (and at which frame); it opens paused
+  if (state.kind === 'a') pendingTl = null;
   if (pendingTl) {
     // navigating while playing keeps playing; a shared link opens paused at its frame
     const same = tl.playing && pendingTl.mode === tl.mode && pendingTl.step === tl.step;
@@ -1113,7 +1173,11 @@ async function init() {
   for (const [id, key] of [['seg-kind', 'kind'], ['seg-unit', 'unit']]) {
     $(id).addEventListener('click', (e) => {
       const v = e.target.closest('button')?.dataset.v;
-      if (v && v !== state[key]) { state[key] = v; rerender(); }
+      if (!v || v === state[key]) return;
+      state[key] = v;
+      // the age structure is a single month: leave playback
+      if (state.kind === 'a' && tl.on) { tlStop(); tl.on = false; $('frame-label').hidden = true; placeSheet(); }
+      rerender();
     });
   }
   $('seg-base').addEventListener('click', (e) => {

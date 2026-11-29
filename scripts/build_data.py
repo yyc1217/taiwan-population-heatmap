@@ -191,6 +191,48 @@ def main():
     def pack(rec):
         return None if rec is None else [rec["ps"], rec["pe"], rec["nat"], rec["soc"], rec["adj"], rec["g"], rec["s"]]
 
+    # --- age structure (ODRP014, single-year ages) for the latest month that has it
+    age_month = max((f[:5] for f in os.listdir(os.path.join(RAW, "ODRP014")) if f.endswith(".csv.gz") and f[:5] <= end), default=None) \
+        if os.path.isdir(os.path.join(RAW, "ODRP014")) else None
+    age = {}  # village code -> [population, 65+, 0-14]
+    if age_month:
+        for r in load("ODRP014", age_month):
+            old = young = 0
+            for k, v in r.items():
+                if k.startswith("people_age_"):
+                    a = k.split("_")[2]
+                    a = 100 if a.startswith("100") else int(a)
+                    if a >= 65:
+                        old += int(v)
+                    elif a <= 14:
+                        young += int(v)
+            age[r["district_code"]] = [int(r["people_total"]), old, young]
+
+    def age_of(codes):
+        rows = [age[c] for c in codes if c in age]
+        return [sum(x[j] for x in rows) for j in range(3)] if rows else None
+
+    def age_scale(recs):
+        recs = [a for a in recs if a and a[0] >= MIN_POP]
+        return {
+            "o": {"lo": pct([a[1] / a[0] for a in recs], 0.05), "hi": pct([a[1] / a[0] for a in recs], 0.95)},
+            "y": {"lo": pct([a[2] / a[0] for a in recs], 0.05), "hi": pct([a[2] / a[0] for a in recs], 0.95)},
+        }
+
+    age_meta = None
+    if age:
+        nat = age_of(list(age))
+        age_meta = {
+            "month": age_month,
+            "label": roc_label(age_month),
+            "nat": nat,
+            "avg": {"o": round(nat[1] / nat[0], 6), "y": round(nat[2] / nat[0], 6)},
+            "scales": {
+                "village": age_scale([age[c] for c in vill_codes if c in age]),
+                "town": age_scale([age_of(cs) for cs in units["town"].values()]),
+            },
+        }
+
     os.makedirs(os.path.join(OUT, "village"), exist_ok=True)
     meta = {
         "end": end,
@@ -203,8 +245,11 @@ def main():
             cc: {"name": county_name(cc), "v": [pack(result["county"][p["id"]][cc]) for p in periods]}
             for cc in sorted(units["county"])
         },
-        "source": "內政部戶政司 戶籍人口統計（ODRP011、ODRP013）",
+        "age": age_meta,
+        "source": "內政部戶政司 戶籍人口統計（ODRP011、ODRP013、ODRP014）",
     }
+    for cc in meta["counties"]:
+        meta["counties"][cc]["a"] = age_of(units["county"][cc])
     with open(os.path.join(OUT, "meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, separators=(",", ":"))
 
@@ -213,7 +258,7 @@ def main():
     for c in vill_codes:
         village_count[TOWN_ALIAS.get(c[:8], c[:8])] += 1
     towns = {
-        t: {"n": town_name(t), "k": village_count[t], "v": [pack(result["town"][p["id"]][t]) for p in periods]}
+        t: {"n": town_name(t), "k": village_count[t], "a": age_of(units["town"][t]), "v": [pack(result["town"][p["id"]][t]) for p in periods]}
         for t in sorted(units["town"])
     }
     with open(os.path.join(OUT, "towns.json"), "w", encoding="utf-8") as f:
@@ -221,7 +266,7 @@ def main():
 
     for cc in COUNTIES:
         vill = {
-            c: {"n": names[c][1], "t": c[:8], "v": [pack(result["village"][p["id"]].get(c)) for p in periods]}
+            c: {"n": names[c][1], "t": c[:8], "a": age.get(c), "v": [pack(result["village"][p["id"]].get(c)) for p in periods]}
             for c in vill_codes
             if c.startswith(cc)
         }
