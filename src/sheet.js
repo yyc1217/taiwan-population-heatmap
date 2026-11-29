@@ -260,6 +260,6 @@ export function openAbout() {
     </details>
 
     <p class="source">原始碼與原始資料：${ext('https://github.com/yyc1217/taiwan-population-heatmap', 'github.com/yyc1217/taiwan-population-heatmap')}</p>
-    <p class="coffee">Buy me a coffee ${ext('https://diiosukorea.blogspot.com/p/blog-page.html', '<span role="img" aria-label="請我喝咖啡">☕</span>')}</p>
+    <p class="coffee">Buy me a coffee ${ext('https://diiosukorea.blogspot.com/p/blog-page.html?utm_source=taiwan-population-heatmap&utm_medium=website&utm_campaign=buy_me_a_coffee&utm_content=help_sheet', '<span role="img" aria-label="請我喝咖啡">☕</span>')}</p>
   </div>`);
 }

@@ -198,4 +198,4 @@ npm run build && (npx vite preview --port 4173 &) && node scripts/make_og.mjs
 
 ## Buy me a coffee
 
-[☕](https://diiosukorea.blogspot.com/p/blog-page.html)
+[☕](https://diiosukorea.blogspot.com/p/blog-page.html?utm_source=taiwan-population-heatmap&utm_medium=github&utm_campaign=buy_me_a_coffee&utm_content=readme)
