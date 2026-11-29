@@ -1,5 +1,6 @@
 :root {
-  color-scheme: light;
+  /* light theme only: the colour scale reads "darker = more extreme" */
+  color-scheme: only light;
   --bg: #f6f6f4;
   --surface: #ffffff;
   --surface-2: #f0f0ee;
@@ -12,36 +13,6 @@
   --nodata: #a8a8a4;
   --shadow: 0 -6px 24px rgba(0, 0, 0, 0.12);
   --font: system-ui, -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: #121212;
-    --surface: #191919;
-    --surface-2: #242424;
-    --text: #efefef;
-    --text-2: #a3a3a3;
-    --line: #3a3a3a;
-    --accent: #6aabf1;
-    --stroke: rgba(25, 25, 25, 0.9);
-    --stroke-strong: #ffffff;
-    --nodata: #8a8a8a;
-    --shadow: 0 -6px 24px rgba(0, 0, 0, 0.5);
-  }
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #121212;
-  --surface: #191919;
-  --surface-2: #242424;
-  --text: #efefef;
-  --text-2: #a3a3a3;
-  --line: #3a3a3a;
-  --accent: #6aabf1;
-  --stroke: rgba(25, 25, 25, 0.9);
-  --stroke-strong: #ffffff;
-  --nodata: #8a8a8a;
-  --shadow: 0 -6px 24px rgba(0, 0, 0, 0.5);
 }
 
 * { box-sizing: border-box; }
@@ -183,8 +154,6 @@ table.facts td:last-child { text-align: right; }
   border: 0; border-radius: 12px; background: var(--accent); color: #fff;
   font-size: 16px; font-weight: 600; cursor: pointer;
 }
-:root[data-theme="dark"] .btn { color: #111; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn { color: #111; } }
 
 /* list */
 .list-tabs { display: flex; gap: 8px; margin: 4px 0 10px; }

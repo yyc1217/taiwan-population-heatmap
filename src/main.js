@@ -52,18 +52,11 @@ function fitShape(features) {
 const MAIN_EXTENT = { type: 'MultiPoint', coordinates: [[119.3, 21.88], [122.05, 25.32]] };
 
 // Diverging blue <-> red, neutral gray midpoint; equal steps per arm.
-// Light: extremes dark, near-zero recedes to the light surface. Dark: the reverse.
+// Extremes are darkest; near-zero recedes to the light surface.
 const RAMPS = {
-  light: {
-    cold: ['#0e3d7e', '#1b64be', '#338ced', '#84b9f3', '#cce3fd'],
-    mid: '#efefef',
-    hot: ['#fdd5cf', '#f59a8a', '#e5574a', '#c0302a', '#7f1d1d'],
-  },
-  dark: {
-    cold: ['#b6d5f8', '#6aabf1', '#2f7fdc', '#1d55a0', '#1a3559'],
-    mid: '#383838',
-    hot: ['#5e2622', '#9c2f27', '#df4b3e', '#f2826f', '#fbc2b8'],
-  },
+  cold: ['#0e3d7e', '#1b64be', '#338ced', '#84b9f3', '#cce3fd'],
+  mid: '#efefef',
+  hot: ['#fdd5cf', '#f59a8a', '#e5574a', '#c0302a', '#7f1d1d'],
 };
 
 // ---------- state ----------
@@ -110,11 +103,6 @@ const zoomer = d3zoom()
 svg.call(zoomer).on('dblclick.zoom', null);
 
 // ---------- helpers ----------
-const darkMode = () => {
-  const t = document.documentElement.dataset.theme;
-  if (t) return t === 'dark';
-  return matchMedia('(prefers-color-scheme: dark)').matches;
-};
 const fmtPct = (v) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v * 100).toFixed(1)}%`);
 const fmtInt = (v) => (v == null ? '—' : v.toLocaleString('zh-TW'));
 const fmtDelta = (v) => {
@@ -154,7 +142,7 @@ function currentScale() {
 }
 
 function colorFn() {
-  const r = darkMode() ? RAMPS.dark : RAMPS.light;
+  const r = RAMPS;
   const coldI = piecewise(interpolateLab, [...r.cold, r.mid]);
   const hotI = piecewise(interpolateLab, [r.mid, ...r.hot]);
   let { lo, hi } = currentScale();
@@ -632,7 +620,6 @@ async function init() {
   addEventListener('hashchange', go);
   let t;
   addEventListener('resize', () => { clearTimeout(t); t = setTimeout(draw, 150); });
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
   await go();
 }
 
