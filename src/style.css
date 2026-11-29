@@ -108,6 +108,8 @@ button, select { font: inherit; color: inherit; }
 #map .hl { fill: none; stroke: var(--stroke-strong); stroke-width: 2.5; vector-effect: non-scaling-stroke; pointer-events: none; }
 #map .label { font-size: 12px; fill: var(--text); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; text-anchor: middle; pointer-events: none; font-weight: 600; }
 #map .inset-frame { fill: none; stroke: var(--line); stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+#map .inset-frame.hit { fill: transparent; pointer-events: all; cursor: pointer; }
+#map .panel-title { text-anchor: start; font-size: 13px; }
 .map-tools { position: absolute; right: 12px; top: 12px; display: flex; flex-direction: column; gap: 8px; }
 .loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-2); background: var(--surface); }
 .loading[hidden] { display: none; }

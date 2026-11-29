@@ -4,7 +4,7 @@ import { select } from 'd3-selection';
 import { zoom as d3zoom } from 'd3-zoom';
 import { feature, merge, mesh } from 'topojson-client';
 import { buildCompareButtons, placeCompareButtons } from './compare.js';
-import { COUNTY_INSETS, INSETS, MAIN_EXTENT, METRIC, RING, TOOLS, fitShape, inInset, isAge, mainPart, val } from './constants.js';
+import { COUNTY_INSETS, INSETS, MAIN_EXTENT, METRIC, PANEL_COUNTIES, RING, TOOLS, fitShape, inInset, isAge, mainPart, val } from './constants.js';
 import { fullName, recOf, townNameOf } from './records.js';
 import { colorFn } from './scale.js';
 import { selectArea } from './sheet.js';
@@ -83,7 +83,10 @@ export function draw() {
       const box = [[pad, pad + i * (bh + 8)], [pad + bw, pad + i * (bh + 8) + bh]];
       const p = geoMercator().fitExtent([[box[0][0] + 6, box[0][1] + 6], [box[1][0] - 6, box[1][1] - 16]], { type: 'FeatureCollection', features: fs });
       groups.push({ features: fs, path: geoPath(p) });
-      gInsetFrames.append('rect').attr('class', 'inset-frame').attr('x', box[0][0]).attr('y', box[0][1]).attr('width', bw).attr('height', bh).attr('rx', 6);
+      // the whole dashed box is a tap target for the county
+      gInsetFrames.append('rect').attr('class', 'inset-frame hit').attr('x', box[0][0]).attr('y', box[0][1]).attr('width', bw).attr('height', bh).attr('rx', 6)
+        .on('click', (ev) => { ev.stopPropagation(); location.hash = hashOf(cc); })
+        .append('title').text(`查看${INSETS[cc]}`);
       gInsetFrames.append('text').attr('class', 'label').attr('x', box[0][0] + bw / 2).attr('y', box[1][1] - 4).style('font-size', '11px').text(INSETS[cc]);
     });
 
@@ -137,6 +140,32 @@ export function draw() {
     labels = vills
       .filter((f) => data[f.properties.code])
       .map((f) => ({ text: data[f.properties.code].n, xy: path.centroid(mainPart(f)), area: path.area(f), minK: 0 }));
+  } else if (PANEL_COUNTIES.has(state.county)) {
+    // small multiples: each town (island group) fitted into its own cell with its name on top
+    const { topo } = cache[state.county].geo;
+    const vills = feature(topo, topo.objects.pdmaptw).features;
+    const towns = feature(topo, topo.objects.town).features.sort((a, b) => a.properties.code.localeCompare(b.properties.code));
+    // island counties have no land neighbours, so no +/- ring: use the whole map but the tools column
+    const [[x0, y0], [x1, y1]] = [[12, 12], [w - TOOLS, h - 12]];
+    const n = towns.length;
+    const cols = n <= 2 ? (x1 - x0 > y1 - y0 ? n : 1) : 2;
+    const rows = Math.ceil(n / cols);
+    const GAP = 10, HEAD = 22;
+    groups = [];
+    const cw = (x1 - x0 - GAP * (cols - 1)) / cols, ch = (y1 - y0 - GAP * (rows - 1)) / rows;
+    towns.forEach((t, i) => {
+      const cx = x0 + (i % cols) * (cw + GAP), cy = y0 + Math.floor(i / cols) * (ch + GAP);
+      const fs = vills.filter((f) => townOf(f.properties.code) === t.properties.code);
+      // fit to the villages, and clip islets outside the cell
+      const proj = geoMercator().fitExtent([[cx + 8, cy + HEAD + 4], [cx + cw - 8, cy + ch - 8]], fitShape(fs)).clipExtent([[cx + 1, cy + HEAD], [cx + cw - 1, cy + ch - 1]]);
+      const path = geoPath(proj);
+      if (i === 0) store.cmpView = { proj };
+      groups.push({ features: fs, path });
+      outlines.push({ geom: { type: 'FeatureCollection', features: [t] }, path });
+      gInsetFrames.append('rect').attr('class', 'inset-frame').attr('x', cx).attr('y', cy).attr('width', cw).attr('height', ch).attr('rx', 8);
+      gInsetFrames.append('text').attr('class', 'label panel-title').attr('x', cx + 10).attr('y', cy + 16).text(t.properties.name.slice(3));
+      for (const f of fs) if (dataOf(f.properties.code)) labels.push({ text: dataOf(f.properties.code).n, xy: path.centroid(mainPart(f)), area: path.area(f), minK: 0 });
+    });
   } else {
     const { topo } = cache[state.county].geo;
     const vills = feature(topo, topo.objects.pdmaptw).features;

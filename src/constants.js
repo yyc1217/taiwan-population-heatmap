@@ -40,6 +40,8 @@ export const inInset = (code) => !IN_MAIN.has(code) && INSETS[code.slice(0, 5)];
 // Far-off towns drawn in an inset box on a county map
 export const COUNTY_INSETS = { '09020': { town: '09020060', label: '烏坵鄉' } };
 
+// counties whose towns are far-apart islands: their county map shows one panel per town
+export const PANEL_COUNTIES = new Set(['09007']); // 連江縣
 export const isVillageCode = (code) => /^\d+$/.test(code);
 
 // the largest polygon of a (Multi)Polygon feature, for label placement

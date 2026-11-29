@@ -62,6 +62,14 @@ try {
   check('legend shows the default metric and period', (await text(page, '#legend .ends')).startsWith('人口增加數・近 5 年'));
   check('page is not wider than the phone', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
+  // --- island insets: an empty spot in the dashed box opens the county; 連江縣 shows one panel per town
+  const box = await page.locator('#map .inset-frame.hit').first().boundingBox();
+  await page.mouse.click(box.x + box.width - 8, box.y + 8);
+  await settle(page);
+  check('tapping the 連江縣 box opens the county', (await page.evaluate(() => location.hash)).startsWith('#09007?'));
+  check('連江縣 shows one panel per township', (await page.locator('#map .panel-title').count()) === 4);
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+
   // --- national -> county -> town -> village card
   await page.selectOption('#sel-county', '68000');
   await settle(page);
