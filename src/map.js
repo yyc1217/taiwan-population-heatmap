@@ -9,7 +9,7 @@ import { fullName, recOf, townNameOf } from './records.js';
 import { colorFn } from './scale.js';
 import { selectArea } from './sheet.js';
 import { $, ageChange, base, cache, ccOf, comparing, dataOf, esc, fmtLimit, fmtShare, fmtVal, involvedCounties, metric, metricLabel, period, shownTowns, state, store, tl, townOf } from './state.js';
-import { hashOf } from './url.js';
+import { navigate, urlOf } from './url.js';
 
 export const svg = select('#map');
 
@@ -85,7 +85,7 @@ export function draw() {
       groups.push({ features: fs, path: geoPath(p) });
       // the whole dashed box is a tap target for the county
       gInsetFrames.append('rect').attr('class', 'inset-frame hit').attr('x', box[0][0]).attr('y', box[0][1]).attr('width', bw).attr('height', bh).attr('rx', 6)
-        .on('click', (ev) => { ev.stopPropagation(); location.hash = hashOf(cc); })
+        .on('click', (ev) => { ev.stopPropagation(); navigate(urlOf(cc)); })
         .append('title').text(`查看${INSETS[cc]}`);
       gInsetFrames.append('text').attr('class', 'label').attr('x', box[0][0] + bw / 2).attr('y', box[1][1] - 4).style('font-size', '11px').text(INSETS[cc]);
     });
@@ -236,8 +236,8 @@ export function draw() {
           // national map: a tap goes straight into that county's village map
           // a tap drills down: national -> county -> town; on a town map it opens the village card
           const cc = d.code.slice(0, 5);
-          if (!state.county && store.META.villageCounties.includes(cc)) location.hash = hashOf(cc);
-          else if (state.county && !state.town) location.hash = hashOf(townOf(d.code));
+          if (!state.county && store.META.villageCounties.includes(cc)) navigate(urlOf(cc));
+          else if (state.county && !state.town) navigate(urlOf(townOf(d.code)));
           else selectArea(d.code);
         })
         .on('pointermove', (ev, d) => {

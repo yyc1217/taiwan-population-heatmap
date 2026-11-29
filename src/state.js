@@ -130,8 +130,13 @@ export function niceCeil(x) {
   return step * mag;
 }
 
+// pages live at /taiwan-population-heatmap/<縣市>/<鄉鎮>/, so data is fetched from the site root.
+// Anywhere else (the single-file preview) the app routes by hash and fetches next to the page.
+export const PATH_MODE = location.pathname.startsWith(import.meta.env.BASE_URL);
+export const ROOT = PATH_MODE ? import.meta.env.BASE_URL : '';
+
 export async function getJSON(url) {
-  const r = await fetch(url);
+  const r = await fetch(ROOT + url);
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   return r.json();
 }

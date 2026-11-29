@@ -1,3 +1,3 @@
 import { defineConfig } from 'vite';
-// relative base so the build works on GitHub Pages project URLs and any sub-path
-export default defineConfig({ base: './' });
+// the site lives at /taiwan-population-heatmap/ (GitHub Pages); each place has its own path under it
+export default defineConfig({ base: '/taiwan-population-heatmap/' });

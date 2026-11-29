@@ -7,13 +7,13 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const base = process.argv[2] ?? 'http://localhost:4173/';
+const base = process.argv[2] ?? 'http://localhost:4173/taiwan-population-heatmap/';
 const meta = JSON.parse(fs.readFileSync(path.join(root, 'public', 'data', 'meta.json'), 'utf8'));
 
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 // 1. the national map, labels on, at a size that fills the right half
 const page = await browser.newPage({ viewport: { width: 560, height: 900 }, deviceScaleFactor: 2 });
-await page.goto(`${base}#?k=p&u=n&p=5y&b=national`, { waitUntil: 'networkidle' });
+await page.goto(base, { waitUntil: 'networkidle' });
 await page.addStyleTag({ content: '.map-tools,.cmp-layer{display:none!important}' });
 const map = await page.locator('#map-wrap').screenshot();
 const legend = await page.locator('#legend .scale').screenshot();

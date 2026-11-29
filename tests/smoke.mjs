@@ -25,7 +25,11 @@ async function startPreview() {
 }
 
 const preview = process.env.BASE_URL ? null : await startPreview();
-const BASE = process.env.BASE_URL ?? 'http://localhost:4173/';
+const BASE = process.env.BASE_URL ?? 'http://localhost:4173/taiwan-population-heatmap/';
+// the place in the URL, relative to the site: '' | '桃園市/' | '桃園市/中壢區/'
+const placeOf = (p) => p.evaluate(() => decodeURIComponent(location.pathname).replace(/^.*?\/taiwan-population-heatmap\//, ''));
+// comparison layers in the URL (?c=a.b_c)
+const layersOf = (p) => p.evaluate(() => (new URLSearchParams(location.search).get('c') ?? '').split('_').filter(Boolean).length);
 // use the system Chromium when one is provided (e.g. a preinstalled browser)
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const errors = [];
@@ -66,10 +70,9 @@ try {
   const box = await page.locator('#map .inset-frame.hit').first().boundingBox();
   await page.mouse.click(box.x + box.width - 8, box.y + 8);
   await settle(page);
-  check('tapping the 連江縣 box opens the county', (await page.evaluate(() => location.hash)).startsWith('#09007?'));
+  check('tapping the 連江縣 box opens the county', (await placeOf(page)) === '連江縣/');
   check('連江縣 shows one panel per township', (await page.locator('#map .panel-title').count()) === 4);
-  await page.goto(`${BASE}#10016`, { waitUntil: 'networkidle' });
-  await page.reload({ waitUntil: 'networkidle' });
+  await page.goto(`${BASE}澎湖縣/`, { waitUntil: 'networkidle' });
   check('澎湖縣 shows the main islands, 望安 and 七美 as panels', (await page.$$eval('#map .panel-title', (t) => t.map((x) => x.textContent).join('/'))) === '澎湖本島/望安鄉/七美鄉');
   await page.goto(BASE, { waitUntil: 'networkidle' });
 
@@ -80,7 +83,7 @@ try {
   check('county map draws its villages', (await page.locator('#map path.area:not(.off)').count()) > 400);
   await tapBiggest(page);
   await settle(page);
-  check('tapping a village opens its town page', (await page.evaluate(() => location.hash)).match(/^#68000\d{3}\?/) !== null);
+  check('tapping a village opens its town page', /^桃園市\/[^/]+\/$/.test(await placeOf(page)), await placeOf(page));
   check('town page has a three-level breadcrumb', (await page.locator('#crumbs a').count()) === 2);
   await tapBiggest(page);
   await settle(page, 1500);
@@ -143,14 +146,13 @@ try {
   await page.click('#sheet-close');
 
   // --- comparison with neighbours
-  await page.goto(`${BASE}#68000`, { waitUntil: 'networkidle' });
-  await page.reload({ waitUntil: 'networkidle' });
+  await page.goto(`${BASE}桃園市/`, { waitUntil: 'networkidle' });
   await settle(page, 500);
   const adds = await page.locator('.cmp-btn.add').count();
   check('county page shows + buttons for neighbours', adds >= 3, `${adds}`);
   await page.locator('.cmp-btn.add').first().click();
   await settle(page, 1500);
-  check('+ adds a comparison layer', (await page.locator('.cmp-btn.remove').count()) === 1 && (await page.evaluate(() => location.hash)).startsWith('#68000+'));
+  check('+ adds a comparison layer', (await page.locator('.cmp-btn.remove').count()) === 1 && (await layersOf(page)) === 1);
   await page.locator('.cmp-btn.add').first().click();
   await settle(page, 1500);
   const overlaps = await page.evaluate(() => {
@@ -172,8 +174,7 @@ try {
   check('− removes layers', (await page.locator('.cmp-btn.remove').count()) <= 1);
 
   // one − per direction: add twice on the same side, then take back the outer one
-  await page.goto(`${BASE}#68000`, { waitUntil: 'networkidle' });
-  await page.reload({ waitUntil: 'networkidle' });
+  await page.goto(`${BASE}桃園市/`, { waitUntil: 'networkidle' });
   await settle(page, 500);
   const westAdd = async () => {
     const btn = page.locator('.cmp-btn.add').first();
@@ -185,12 +186,12 @@ try {
   const slot = await westAdd();
   const addAgain = await page.$$eval('.cmp-btn.add', (bs, p) => bs.findIndex((b) => b.style.left + ',' + b.style.top === p), slot);
   if (addAgain >= 0) { await page.locator('.cmp-btn.add').nth(addAgain).click(); await settle(page, 1500); }
-  const layers = (await page.evaluate(() => location.hash)).split('?')[0].split('+').length - 1;
+  const layers = await layersOf(page);
   check('one − per direction even with two layers there', (await page.locator('.cmp-btn.remove').count()) === 1 && layers === (addAgain >= 0 ? 2 : 1), `${layers} layers`);
   await page.locator('.cmp-btn.remove').click();
   await settle(page, 1500);
   const toast = await text(page, '#toast');
-  check('− takes back only the outermost layer', (await page.evaluate(() => location.hash)).split('?')[0].split('+').length - 1 === layers - 1);
+  check('− takes back only the outermost layer', (await layersOf(page)) === layers - 1);
   check('notices name the areas without direction / layer wording', toast.startsWith('已移除：') && !/[方層]/.test(toast), toast);
 
   // --- playback
@@ -213,12 +214,22 @@ try {
   await page.click('#tl-close');
   check('closing playback restores the period view', await page.isVisible('#sel-period'));
 
-  // --- old style link opens with defaults
-  await other.goto(`${BASE}#68000020`, { waitUntil: 'networkidle' });
-  await other.reload({ waitUntil: 'networkidle' });
+  // --- each place has its own static page: title, summary and links readable without JavaScript
+  const raw = await (await other.request.get(`${BASE}${encodeURI('桃園市/中壢區/')}`)).text();
+  check('town page is served with its own title and summary', raw.includes('<title>中壢區人口變化熱圖（桃園市）') && raw.includes('<h1>桃園市中壢區人口變化</h1>') && raw.includes('application/ld+json'));
+  const sitemap = await (await other.request.get(`${BASE}sitemap.xml`)).text();
+  check('sitemap lists the national, county and town pages', (sitemap.match(/<loc>/g) ?? []).length === 391);
+  await other.goto(`${BASE}桃園市/中壢區/`, { waitUntil: 'networkidle' });
   await settle(other, 800);
-  const oldCrumbs = await text(other, '#crumbs'), oldLegend = await text(other, '#legend .ends');
-  check('plain #town link opens the town with defaults', oldCrumbs.includes('中壢區') && oldLegend.startsWith('人口增加數・近 5 年'), `${oldCrumbs} | ${oldLegend}`);
+  const plainCrumbs = await text(other, '#crumbs'), plainLegend = await text(other, '#legend .ends');
+  check('a plain place link opens the town with defaults', plainCrumbs.includes('中壢區') && plainLegend.startsWith('人口增加數・近 5 年'), `${plainCrumbs} | ${plainLegend}`);
+  await other.evaluate(() => { window.__sameDoc = true; });
+  await other.locator('#summary a', { hasText: '平鎮區' }).first().click();
+  await settle(other, 800);
+  check('summary links navigate in place and update the title', (await placeOf(other)) === '桃園市/平鎮區/' && (await other.evaluate(() => window.__sameDoc)) === true && (await other.title()).startsWith('平鎮區'));
+  await other.goBack();
+  await settle(other, 800);
+  check('back returns to the previous place', (await placeOf(other)) === '桃園市/中壢區/' && (await text(other, '#summary h1')).includes('中壢區'));
 
   check('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) {

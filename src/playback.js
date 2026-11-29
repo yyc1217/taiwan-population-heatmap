@@ -8,7 +8,7 @@ import { colorFn } from './scale.js';
 import { openList, selectArea } from './sheet.js';
 import { $, metric, state, tl } from './state.js';
 import { curFrame, ensureTimeline, frameLabel, tlFrames } from './timeline.js';
-import { writeHash } from './url.js';
+import { writeUrl } from './url.js';
 
 // keep the info card above the playback controls and legend while playing
 export function placeSheet() {
@@ -19,7 +19,7 @@ export function placeSheet() {
 export function updateFrameUI() {
   placeSheet();
   if (!tl.on) return;
-  writeHash();
+  writeUrl();
   const frames = tlFrames();
   const [main, sub] = frameLabel(curFrame());
   $('frame-main').textContent = main;

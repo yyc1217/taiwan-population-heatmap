@@ -283,3 +283,13 @@ table.facts td:last-child { text-align: right; }
 #sheet .source { margin-top: 16px; font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
 #sheet .coffee { margin-top: 8px; font-size: 14px; color: var(--text-2); }
 #sheet .coffee a { font-size: 24px; text-decoration: none; vertical-align: middle; }
+
+/* written summary of the place, below the map (scroll down) */
+.summary { max-width: 760px; margin: 0 auto; padding: 24px 16px calc(32px + env(safe-area-inset-bottom)); line-height: 1.7; border-top: 1px solid var(--line); }
+.summary h1 { font-size: 20px; margin: 0 0 8px; }
+.summary h2 { font-size: 16px; margin: 20px 0 6px; }
+.summary p { margin: 6px 0; }
+.summary ol { margin: 4px 0; padding-left: 1.6em; }
+.summary a { color: var(--accent); text-decoration: none; }
+.summary .links { list-style: none; padding: 0; margin: 4px 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.summary .src { color: var(--text-2); font-size: 13px; margin-top: 16px; }

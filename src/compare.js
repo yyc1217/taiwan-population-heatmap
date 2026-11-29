@@ -6,7 +6,7 @@ import { size } from './map.js';
 import { openSheet } from './sheet.js';
 import { $, ageChange, cache, ccOf, esc, fmtInt, fmtPts, fmtShare, fmtVal, metric, metricLabel, period, rocLabel, shownTowns, state, store, tl, tlCache } from './state.js';
 import { curFrame, frameLabel, tlBase, tlRec } from './timeline.js';
-import { hashOf } from './url.js';
+import { navigate, urlOf } from './url.js';
 
 // town adjacency (shared borders) and centroids from the national town map
 export function nbInfo() {
@@ -96,7 +96,7 @@ export function buildCompareButtons() {
     el.disabled = !!b.over;
     el.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      location.hash = hashOf(state.town ?? state.county, b.go());
+      navigate(urlOf(state.town ?? state.county, b.go()));
     });
     layer.appendChild(el);
     b.el = el;

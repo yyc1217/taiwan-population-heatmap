@@ -8,7 +8,9 @@ import { townNameOf } from './records.js';
 import { closeSheet, openAbout, openList, selectArea } from './sheet.js';
 import { $, base, cache, comparing, esc, getJSON, involvedCounties, metric, period, state, store, tl } from './state.js';
 import { curFrame, ensureTimeline, tlFrames } from './timeline.js';
-import { hashOf, readHash, writeHash } from './url.js';
+import { nav, navigate, readUrl, urlOf, writeUrl } from './url.js';
+import { placeText } from './summary.js';
+import { SITE } from './places.js';
 
 export function syncControls() {
   for (const [id, key] of [['seg-kind', 'kind'], ['seg-unit', 'unit'], ['seg-base', 'base']]) {
@@ -49,9 +51,9 @@ export function syncControls() {
   if (!state.county) {
     c.innerHTML = `<span class="cur">台灣人口熱圖</span>`;
   } else if (!state.town) {
-    c.innerHTML = `<a href="${hashOf()}">全國</a><span class="sep">›</span><span class="cur">${esc(cname)}</span>`;
+    c.innerHTML = `<a href="${urlOf()}">全國</a><span class="sep">›</span><span class="cur">${esc(cname)}</span>`;
   } else {
-    c.innerHTML = `<a href="${hashOf()}">全國</a><span class="sep">›</span><a href="${hashOf(state.county)}">${esc(cname)}</a><span class="sep">›</span><span class="cur">${esc(townNameOf(state.town).slice(3))}</span>`;
+    c.innerHTML = `<a href="${urlOf()}">全國</a><span class="sep">›</span><a href="${urlOf(state.county)}">${esc(cname)}</a><span class="sep">›</span><span class="cur">${esc(townNameOf(state.town).slice(3))}</span>`;
   }
   if (comparing()) {
     const txt = layerInfo().map((L) => L.names).join('、');
@@ -62,7 +64,7 @@ export function syncControls() {
 }
 
 export async function go() {
-  readHash();
+  readUrl();
   $('loading').hidden = false;
   try {
     if (state.county) {
@@ -96,12 +98,24 @@ export async function go() {
   state.selected = null;
   $('sheet').hidden = true;
   syncControls();
-  writeHash();
+  writeUrl();
+  describePlace();
   store.transform = zoomIdentity;
   svg.call(zoomer.transform, zoomIdentity);
   draw();
   if (tl.on) updateFrameUI();
   if (store.pendingToast) { showToast(store.pendingToast); store.pendingToast = null; }
+}
+
+// title, description, canonical link and the written summary of the place on screen
+// (the static page of each place carries the same, written by scripts/build_pages.mjs)
+function describePlace() {
+  const code = state.town ?? state.county ?? '';
+  const t = placeText(store.META, store.TOWNS, state.county ? cache[state.county]?.data : null, code, (c) => urlOf(c, [], true));
+  document.title = t.title;
+  document.querySelector('meta[name="description"]')?.setAttribute('content', t.description);
+  document.querySelector('link[rel="canonical"]')?.setAttribute('href', SITE + t.path);
+  $('summary').innerHTML = t.html;
 }
 
 export let toastTimer;
@@ -116,7 +130,7 @@ export function showToast(msg) {
 
 export function rerender() {
   syncControls();
-  writeHash();
+  writeUrl();
   draw();
   if (!$('sheet').hidden) {
     if (state.selected) selectArea(state.selected);
@@ -157,8 +171,8 @@ export async function init() {
   const ORDER = ['63000', '65000', '10017', '68000', '10004', '10018', '10005', '66000', '10007', '10008', '10009', '10010', '10020', '67000', '64000', '10013', '10002', '10015', '10014', '10016', '09020', '09007'];
   const ccs = [...ORDER.filter((c) => store.META.villageCounties.includes(c)), ...store.META.villageCounties.filter((c) => !ORDER.includes(c))];
   $('sel-county').innerHTML = `<option value="">選擇縣市…</option>${ccs.map((c) => `<option value="${c}">${esc(store.META.counties[c].name)}</option>`).join('')}`;
-  $('sel-county').addEventListener('change', (e) => { if (e.target.value) location.hash = hashOf(e.target.value); });
-  $('sel-town').addEventListener('change', (e) => { location.hash = hashOf(e.target.value || state.county); });
+  $('sel-county').addEventListener('change', (e) => { if (e.target.value) navigate(urlOf(e.target.value)); });
+  $('sel-town').addEventListener('change', (e) => { navigate(urlOf(e.target.value || state.county)); });
   $('sel-period').addEventListener('change', (e) => {
     state.ageLatest = e.target.value === 'L';
     if (!state.ageLatest) state.period = +e.target.value;
@@ -167,7 +181,7 @@ export async function init() {
   $('sheet-close').addEventListener('click', closeSheet);
   $('sheet-body').addEventListener('click', (e) => {
     const goBtn = e.target.closest('[data-go]');
-    if (goBtn) { location.hash = hashOf(goBtn.dataset.go); return; }
+    if (goBtn) { navigate(urlOf(goBtn.dataset.go)); return; }
     const li = e.target.closest('li[data-code]');
     if (li) {
       selectArea(li.dataset.code);
@@ -226,7 +240,18 @@ export async function init() {
   $('btn-zoom-out').addEventListener('click', () => svg.call(zoomer.scaleBy, 1 / 1.6));
   $('btn-zoom-reset').addEventListener('click', () => svg.call(zoomer.transform, zoomIdentity));
   svg.on('click', () => { if (state.selected) closeSheet(); });
-  addEventListener('hashchange', go);
+  nav.go = go;
+  addEventListener('popstate', go);
+  addEventListener('hashchange', go); // the preview routes by hash
+  // links inside the app (breadcrumbs, the summary) navigate without reloading the page
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('a[href]');
+    if (!a || a.target || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    if (!a.closest('#crumbs, #summary')) return;
+    e.preventDefault();
+    navigate(a.getAttribute('href'));
+    if (a.closest('#summary')) scrollTo({ top: 0, behavior: 'smooth' });
+  });
   let t;
   addEventListener('resize', () => { clearTimeout(t); t = setTimeout(draw, 150); });
   await go();

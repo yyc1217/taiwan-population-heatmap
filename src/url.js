@@ -1,29 +1,56 @@
-// The shareable URL: reading and writing place, comparison layers and settings.
+// The shareable URL: the place is the path, comparison layers and settings are the query.
+//   /taiwan-population-heatmap/臺北市/大安區/?c=63000020_63000050.63000060&k=b&u=r&p=1y&b=town&tl=cum.year.3
+// c lists the towns added for comparison, layers joined by '_', towns in a layer by '.'. Settings
+// equal to the defaults are left out, so a plain place link is just its path.
+// In the single-file preview (not served under the site's path) the same goes after '#/'.
 import { METRIC_OF } from './constants.js';
-import { ccOf, period, state, store, tl } from './state.js';
+import { codeOfPath, pathOf } from './places.js';
+import { PATH_MODE, ccOf, period, state, store, tl } from './state.js';
 
-// Shareable URL: #<place>+<layer>+<layer>?k=p&u=n&p=5y&b=national[&tl=cum.year.3]
-// place = county (#68000) or town (#68000020) code, empty for the national map; a layer lists
-// the towns added for comparison, joined by '.'.
-export function settingsQuery() {
-  const q = new URLSearchParams({ k: state.kind, u: state.unit, p: state.kind === 'a' && state.ageLatest ? 'latest' : period().id, b: state.base });
+const BASE = import.meta.env.BASE_URL;
+
+export function settingsQuery(layers = []) {
+  const q = new URLSearchParams();
+  if (layers.length) q.set('c', layers.map((l) => l.join('.')).join('_'));
+  if (state.kind !== 'p') q.set('k', state.kind);
+  if (state.unit !== 'n') q.set('u', state.unit);
+  const p = state.kind === 'a' && state.ageLatest ? 'latest' : period().id;
+  if (p !== (state.kind === 'a' ? 'latest' : '5y')) q.set('p', p);
+  if (state.base !== 'national') q.set('b', state.base);
   if (tl.on) q.set('tl', `${tl.mode}.${tl.step}.${tl.frame}`);
   return q.toString();
 }
 
-export const hashOf = (primary = null, layers = []) => `#${[primary ?? '', ...layers.map((l) => l.join('.'))].join('+')}?${settingsQuery()}`;
-
-// The hash holds only the place being viewed: #68000 (county) or #68000020 (town), followed by any
-// towns added for comparison (#68000020+68000030); filters stay in page state.
-export function writeHash() {
-  const h = hashOf(state.town ?? state.county, state.layers);
-  if (decodeURIComponent(location.hash) !== decodeURIComponent(h)) history.replaceState(null, '', h);
+// the link to a place (with the current settings unless bare)
+export function urlOf(primary = null, layers = [], bare = false) {
+  const path = pathOf(store.META, store.TOWNS, primary);
+  const q = bare ? '' : settingsQuery(layers);
+  return (PATH_MODE ? BASE : '#/') + path + (q ? `?${q}` : '');
 }
 
-export function readHash() {
-  const [place, query = ''] = decodeURIComponent(location.hash.replace(/^#/, '')).split('?');
-  const [code, ...layers] = place.split('+');
-  // settings: links without them (older links, plain #68000) open with the defaults
+const here = () => (PATH_MODE ? decodeURIComponent(location.pathname + location.search) : decodeURIComponent(location.hash || '#/'));
+
+export function writeUrl() {
+  const u = urlOf(state.town ?? state.county, state.layers);
+  if (here() !== decodeURIComponent(u)) history.replaceState(null, '', u);
+}
+
+// set by app.js: show the place in the URL
+export const nav = { go: null };
+export function navigate(url) {
+  if (here() !== decodeURIComponent(url)) history.pushState(null, '', url);
+  nav.go?.();
+}
+
+export function readUrl() {
+  let path, query;
+  if (PATH_MODE) {
+    path = decodeURIComponent(location.pathname.slice(BASE.length));
+    query = location.search;
+  } else {
+    [path, query = ''] = decodeURIComponent(location.hash.replace(/^#\/?/, '')).split('?');
+  }
+  const code = codeOfPath(store.META, store.TOWNS, path);
   const q = new URLSearchParams(query);
   state.kind = METRIC_OF[q.get('k')] ? q.get('k') : 'p';
   state.unit = ['n', 'r'].includes(q.get('u')) ? q.get('u') : 'n';
@@ -36,9 +63,10 @@ export function readHash() {
   const cc = code.slice(0, 5);
   state.county = store.META.villageCounties.includes(cc) ? cc : null;
   state.town = state.county && code.length === 8 && store.TOWNS[code] ? code : null;
-  const own = (t) => (state.town ? t === state.town : t.startsWith(state.county));
+  const own = (x) => (state.town ? x === state.town : x.startsWith(state.county));
   const seen = new Set();
-  const ok = (t) => t.length === 8 && store.TOWNS[t] && store.META.villageCounties.includes(ccOf(t)) && !own(t) && !seen.has(t) && seen.add(t);
+  const ok = (x) => x.length === 8 && store.TOWNS[x] && store.META.villageCounties.includes(ccOf(x)) && !own(x) && !seen.has(x) && seen.add(x);
+  const layers = (q.get('c') ?? '').split('_').filter(Boolean);
   state.layers = state.county ? layers.map((l) => l.split('.').filter(ok)).filter((l) => l.length) : [];
   state.extra = state.layers.flat();
 }

@@ -8,7 +8,7 @@
     "build:geo": "node scripts/build_geo.mjs",
     "build:data": "python3 scripts/build_data.py && python3 scripts/build_timeline.py",
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/build_pages.mjs",
     "preview": "vite preview",
     "test": "node tests/smoke.mjs"
   },

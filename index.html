@@ -5,7 +5,8 @@
     <meta name="color-scheme" content="only light" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="description" content="全國各鄉鎮市區與村里的戶籍人口增減、遷入遷出、自然增加與年齡結構，可播放歷年變化、與鄰近地區比較。資料：內政部戶政司。" />
-    <title>台灣人口熱圖</title>
+    <title>台灣人口熱圖｜各鄉鎮市區、村里人口增減與少子化、高齡化地圖</title>
+    <link rel="canonical" href="https://yyc1217.github.io/taiwan-population-heatmap/" />
     <!-- link previews (LINE, Facebook, X …); the image is made by scripts/make_og.mjs -->
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="zh_TW" />
@@ -108,6 +109,8 @@
         <div class="sheet-body" id="sheet-body"></div>
       </section>
     </div>
+    <!-- about the place on screen: filled by the app, and written into each place's static page by scripts/build_pages.mjs -->
+    <article class="summary" id="summary"></article>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
