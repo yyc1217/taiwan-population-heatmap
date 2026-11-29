@@ -24,6 +24,16 @@ MIN_POP = 200  # villages smaller than this are left out of the colour-scale per
 # Towns served by two household registration offices are split in the RIS data; merge them
 # back into the official town code used by the boundary maps.
 TOWN_ALIAS = {"64000051": "64000050", "64000052": "64000050", "64000121": "64000120", "64000122": "64000120"}
+ZH_KEYS = {
+    "統計年月": "statistic_yyymm", "區域別代碼": "district_code", "區域別": "site_id", "村里名稱": "village",
+    "人口數_合計": "people_total", "人口數": "people_total",
+    "遷入人數_合計_男": "in_total_m", "遷入人數_合計_女": "in_total_f",
+    "遷出人數_合計_男": "out_total_m", "遷出人數_合計_女": "out_total_f",
+    "住址變更人數_入_男": "in_migrants_m", "住址變更人數_入_女": "in_migrants_f",
+    "住址變更人數_出_男": "out_migrants_m", "住址變更人數_出_女": "out_migrants_f",
+    "行政區域調整人數_增_男": "vlg_chg_add_m", "行政區域調整人數_增_女": "vlg_chg_add_f",
+    "行政區域調整人數_減_男": "vlg_chg_dec_m", "行政區域調整人數_減_女": "vlg_chg_dec_f",
+}
 TOWN_NAME = {"64000050": "高雄市三民區", "64000120": "高雄市鳳山區"}
 
 
@@ -45,7 +55,10 @@ def load(ds, ym):
     if not os.path.exists(p):
         sys.exit(f"missing {p} — run: python3 scripts/fetch_ris.py {ds} {ym}")
     with open(p, encoding="utf-8") as f:
-        return json.load(f)
+        rows = json.load(f)
+    if rows and "district_code" not in rows[0]:  # some months are published with Chinese field names
+        rows = [{ZH_KEYS.get(k, k): v for k, v in r.items()} for r in rows]
+    return rows
 
 
 def num(r, k):
