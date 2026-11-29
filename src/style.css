@@ -87,6 +87,8 @@ button, select { font: inherit; color: inherit; }
   cursor: pointer;
 }
 .icon-btn:active { background: var(--surface-2); }
+#btn-labels { font-size: 15px; font-weight: 700; }
+#btn-labels[aria-pressed="false"] { color: var(--text-2); text-decoration: line-through; background: var(--surface-2); }
 
 /* controls */
 .controls {

@@ -76,7 +76,10 @@ const state = {
   base: 'county', // national | county | town
   selected: null,
   sort: 'desc',
+  labels: true, // show county / town / village names on the map
 };
+// remember the name toggle per viewer; storage may be unavailable (private mode etc.)
+try { if (localStorage.getItem('labels') === '0') state.labels = false; } catch {}
 let META, TOWNS;
 const cache = {};
 let transform = zoomIdentity;
@@ -232,7 +235,7 @@ function draw() {
     // county labels at the centroid of their largest town group (main island only)
     const counties = feature(topo, topo.objects.county).features.filter((f) => !INSETS[f.properties.code]);
     const pth = geoPath(pMain);
-    labels = counties.map((f) => ({ text: f.properties.name.replace(/[市縣]$/, ''), xy: pth.centroid(mainPart(f)), area: pth.area(f), minK: 1.8 }));
+    labels = counties.map((f) => ({ text: f.properties.name.replace(/[市縣]$/, ''), xy: pth.centroid(mainPart(f)), area: pth.area(f), minK: 0 }));
   } else if (state.town) {
     const { topo } = cache[state.county].geo;
     const vills = feature(topo, topo.objects.pdmaptw).features.filter((f) => townOf(f.properties.code) === state.town);
@@ -330,7 +333,7 @@ function placeLabels() {
     const hw = d.text.length * 6.5 + 2, hh = 8;
     const box = [x - hw, y - hh - 4, x + hw, y + hh - 4];
     const hit = placed.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]);
-    const show = transform.k >= d.minK && !hit;
+    const show = state.labels && transform.k >= d.minK && !hit;
     if (show) placed.push(box);
     select(n).attr('x', x).attr('y', y).attr('display', show ? null : 'none');
   }
@@ -609,6 +612,17 @@ async function init() {
     }
     const s = e.target.closest('#seg-sort button');
     if (s) { state.sort = s.dataset.v; openList(); }
+  });
+  const syncLabelsBtn = () => {
+    $('btn-labels').setAttribute('aria-pressed', String(state.labels));
+    $('btn-labels').setAttribute('aria-label', state.labels ? '隱藏地名' : '顯示地名');
+  };
+  syncLabelsBtn();
+  $('btn-labels').addEventListener('click', () => {
+    state.labels = !state.labels;
+    try { localStorage.setItem('labels', state.labels ? '1' : '0'); } catch {}
+    syncLabelsBtn();
+    placeLabels();
   });
   $('btn-list').addEventListener('click', () => { state.selected = null; drawHighlight(); openList(); });
   $('btn-about').addEventListener('click', openAbout);
