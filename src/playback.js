@@ -31,16 +31,63 @@ export function updateFrameUI() {
   $('tl-toggle').setAttribute('aria-label', tl.playing ? '暫停' : '播放');
 }
 
-// repaint fills only (no geometry) for a new frame
-export function recolor() {
+// colours glide between frames while playing: values (not colours) are interpolated, so a change
+// from blue to red passes through the white centre like the legend does. Only when a frame lasts
+// ≥ 0.5 s, during its first 45 %, at most 30 times a second on touch devices, and never with
+// reduced motion. The map shows in-between values only while gliding; cards always show the frame.
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const coarse = matchMedia('(pointer: coarse)');
+let glide = 0; // requestAnimationFrame id
+let finish = () => {}; // jump a glide to its end
+
+function stopGlide() {
+  cancelAnimationFrame(glide);
+  finish();
+  finish = () => {};
+}
+const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+
+function setFill(el, c) {
+  el.setAttribute('fill', c ?? 'url(#nodata)');
+  el.classList.toggle('nodata', !c);
+}
+
+// repaint fills only (no geometry) for a new frame; animate: glide from the previous frame
+export function recolor(animate = false) {
+  stopGlide();
   const color = colorFn();
   const m = metric();
+  const key = `${m}|${color.lo}|${color.hi}|${color.center}`; // values are only comparable on one scale
+  const ms = frameMs() * 0.45;
+  const smooth = animate && frameMs() >= 500 && !reduceMotion.matches;
+  const moving = [];
   gAreas.selectAll('path.area').each(function (d) {
     if (!d) return; // non-village land
-    const c = color(val(recOf(d.code), m));
-    this.setAttribute('fill', c ?? 'url(#nodata)');
-    this.classList.toggle('nodata', !c);
+    const v = val(recOf(d.code), m);
+    const prev = this.__v;
+    this.__v = { key, v };
+    const c = color(v);
+    if (smooth && c && prev?.key === key && prev.v != null && prev.v !== v) {
+      moving.push([this, prev.v, v]);
+      this.classList.remove('nodata');
+    }
+    else setFill(this, c);
   });
+  if (moving.length) {
+    const t0 = performance.now(), gap = coarse.matches ? 33 : 0;
+    let last = 0;
+    const step = (now) => {
+      const t = Math.min((now - t0) / ms, 1);
+      if (t < 1 && now - last < gap) { glide = requestAnimationFrame(step); return; }
+      last = now;
+      const e = ease(t);
+      for (const [el, a, b] of moving) el.setAttribute('fill', color(a + (b - a) * e));
+      if (t < 1) glide = requestAnimationFrame(step);
+      else finish = () => {};
+    };
+    glide = requestAnimationFrame(step);
+    finish = () => { for (const [el, , b] of moving) el.setAttribute('fill', color(b)); };
+  }
   drawLegend(color);
   updateFrameUI();
   if (!$('sheet').hidden) {
@@ -56,6 +103,7 @@ export function tlStop() {
   const was = tl.playing;
   tl.playing = false;
   clearTimeout(tl.timer);
+  stopGlide(); // land on the frame's own colours
   updateFrameUI();
   if (was) buildCompareButtons();
 }
@@ -64,7 +112,7 @@ export function tlTick() {
   if (!tl.playing) return;
   if (tl.frame >= tlFrames().length - 1) return tlStop();
   tl.frame++;
-  recolor();
+  recolor(true);
   tl.timer = setTimeout(tlTick, frameMs());
 }
 
