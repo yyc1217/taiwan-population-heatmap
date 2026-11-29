@@ -159,8 +159,10 @@ def main():
 
     def scale(recs):
         out = {}
-        # n: 人口增加數 (net of boundary changes), c: 社會增加數, g / s: the matching rates
-        get = {"n": lambda r: r["pe"] - r["ps"] - r["adj"], "c": lambda r: r["soc"], "g": lambda r: r["g"], "s": lambda r: r["s"]}
+        # n: 人口增加數 (net of boundary changes), c: 社會增加數, g / s: the matching rates;
+        # z / x: 自然增加數 / 自然增加率 (births − deaths, implied from the other flows)
+        get = {"n": lambda r: r["pe"] - r["ps"] - r["adj"], "c": lambda r: r["soc"], "g": lambda r: r["g"], "s": lambda r: r["s"],
+               "z": lambda r: r["nat"], "x": lambda r: r["nat"] / r["ps"]}
         for key, fn in get.items():
             v = [fn(r) for r in recs if r and r["ps"] >= MIN_POP]
             out[key] = {"lo": pct(v, 0.05), "hi": pct(v, 0.95), "n": len(v)}

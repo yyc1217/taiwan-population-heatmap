@@ -87,6 +87,13 @@ try {
   await page.click('#seg-unit button[data-v="n"]');
   await page.click('#seg-base button[data-v="national"]');
 
+  // --- natural increase
+  await page.click('#seg-kind button[data-v="z"]');
+  check('natural increase metric', (await text(page, '#legend .ends')).startsWith('自然增加數'));
+  await page.click('#seg-unit button[data-v="r"]');
+  check('natural increase rate', (await text(page, '#legend .ends')).startsWith('自然增加率'));
+  await page.click('#seg-unit button[data-v="n"]');
+
   // --- age structure
   await page.click('#seg-kind button[data-v="a"]');
   check('age structure shows the 65+ share', (await text(page, '#legend .ends')).startsWith('65歲以上人口比例'));
@@ -166,7 +173,9 @@ try {
   // --- old style link opens with defaults
   await other.goto(`${BASE}#68000020`, { waitUntil: 'networkidle' });
   await other.reload({ waitUntil: 'networkidle' });
-  check('plain #town link opens the town with defaults', (await text(other, '#crumbs')).includes('中壢區') && (await text(other, '#legend .ends')).startsWith('人口增加數・近 5 年'));
+  await settle(other, 800);
+  const oldCrumbs = await text(other, '#crumbs'), oldLegend = await text(other, '#legend .ends');
+  check('plain #town link opens the town with defaults', oldCrumbs.includes('中壢區') && oldLegend.startsWith('人口增加數・近 5 年'), `${oldCrumbs} | ${oldLegend}`);
 
   check('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) {

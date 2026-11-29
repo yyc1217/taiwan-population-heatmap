@@ -68,12 +68,13 @@ class Series:
                 self.P[k] = self.P[k - 1]
 
     def values(self, m, b):
-        """(n, c, g, s, base population) for the change from month b to month m, or None."""
+        """(n, c, g, s, z, x, base population) for the change from month b to month m, or None.
+        z / x: natural increase (births − deaths) = n − c, and its rate."""
         if self.P[b] is None or self.P[m] is None or self.P[b] <= 0:
             return None
         n = self.P[m] - self.P[b] - (self.A[m] - self.A[b])
         c = self.S[m] - self.S[b]
-        return n, c, n / self.P[b], c / self.P[b], self.P[b]
+        return n, c, n / self.P[b], c / self.P[b], n - c, (n - c) / self.P[b], self.P[b]
 
     def encode(self):
         i = self.start
@@ -109,7 +110,7 @@ def build_series(months, codes_of_unit, pop, flow):
 
 def scales_for(series, months):
     """Fixed colour-scale limits per mode/step/metric over a set of units (national)."""
-    keys = ("n", "c", "g", "s")
+    keys = ("n", "c", "g", "s", "z", "x")
     res = {"cum": {}, "step": {}}
     last = len(months) - 1
     # 累計: the scale of the final frame, each unit measured from its own first month
@@ -117,7 +118,7 @@ def scales_for(series, months):
     for se in series:
         b = se.start
         v = se.values(last, b) if b is not None and b < last else None
-        if v and v[4] >= MIN_POP:
+        if v and v[6] >= MIN_POP:
             for j, key in enumerate(keys):
                 vals[key].append(v[j])
     cum = {k: {"lo": pct(vals[k], 0.05), "hi": pct(vals[k], 0.95)} for k in keys}
@@ -128,7 +129,7 @@ def scales_for(series, months):
         for m, b in frames(months, step):
             for se in series:
                 v = se.values(m, b)
-                if v and v[4] >= MIN_POP:
+                if v and v[6] >= MIN_POP:
                     for j, key in enumerate(keys):
                         vals[key].append(v[j])
         res["step"][step] = {k: {"lo": pct(vals[k], 0.05), "hi": pct(vals[k], 0.95)} for k in keys}

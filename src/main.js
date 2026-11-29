@@ -7,13 +7,25 @@ import { feature, merge, mesh, neighbors } from 'topojson-client';
 
 // ---------- constants ----------
 const F = { ps: 0, pe: 1, nat: 2, soc: 3, adj: 4, g: 5, s: 6 };
-const METRIC = { n: '人口增加數', g: '人口增長率', c: '社會增加數', s: '社會增加率', o: '65歲以上人口比例', y: '0–14歲人口比例' };
+const METRIC = { n: '人口增加數', g: '人口增長率', c: '社會增加數', s: '社會增加率', z: '自然增加數', x: '自然增加率', o: '65歲以上人口比例', y: '0–14歲人口比例' };
 // kind × unit -> metric; for the age structure (a) the "unit" picks the age group
-const METRIC_OF = { p: { n: 'n', r: 'g' }, s: { n: 'c', r: 's' }, a: { n: 'o', r: 'y' } };
-const isCount = (m) => m === 'n' || m === 'c';
+const METRIC_OF = { p: { n: 'n', r: 'g' }, s: { n: 'c', r: 's' }, z: { n: 'z', r: 'x' }, a: { n: 'o', r: 'y' } };
+const isCount = (m) => m === 'n' || m === 'c' || m === 'z';
 const isAge = (m) => m === 'o' || m === 'y';
 // value of metric m for a packed record [ps, pe, nat, soc, adj, g, s] (age records: see ageRec)
-const val = (rec, m) => (rec == null ? null : m === 'n' ? rec[1] - rec[0] - rec[4] : m === 'c' ? rec[3] : m === 'o' ? rec[7] : m === 'y' ? rec[8] : rec[F[m]]);
+// z / x: natural increase (births − deaths, rec[2]) and its rate
+const val = (rec, m) => {
+  if (rec == null) return null;
+  switch (m) {
+    case 'n': return rec[1] - rec[0] - rec[4];
+    case 'c': return rec[3];
+    case 'z': return rec[2];
+    case 'x': return rec[2] / rec[0];
+    case 'o': return rec[7];
+    case 'y': return rec[8];
+    default: return rec[F[m]];
+  }
+};
 // age record from [population, 65+, 0–14]: shaped like a period record so lists and ranks work
 const ageRec = (a) => (a && a[0] > 0 ? [a[0], a[0], 0, 0, 0, 0, 0, a[1] / a[0], a[2] / a[0], a[1], a[2]] : null);
 const INSETS = { '09007': '連江縣', '09020': '金門縣' };
@@ -747,7 +759,7 @@ function openCompare(keepScroll = false) {
   units.sort((a, b) => (val(b.rec, m) ?? -Infinity) - (val(a.rec, m) ?? -Infinity));
   const cols = isAge(m)
     ? [['總人口', (r) => fmtInt(r[0])], ['65歲以上', (r) => fmtInt(r[9])], ['65歲以上比例', (r) => fmtShare(r[7]), 'o'], ['0–14歲比例', (r) => fmtShare(r[8]), 'y']]
-    : [['期初人口', (r) => fmtInt(r[0])], ['期末人口', (r) => fmtInt(r[1])], ['人口增加數', (r) => fmtVal(val(r, 'n'), 'n'), 'n'], ['人口增長率', (r) => fmtVal(val(r, 'g'), 'g'), 'g'], ['社會增加數', (r) => fmtVal(val(r, 'c'), 'c'), 'c'], ['社會增加率', (r) => fmtVal(val(r, 's'), 's'), 's']];
+    : [['期初人口', (r) => fmtInt(r[0])], ['期末人口', (r) => fmtInt(r[1])], ['人口增加數', (r) => fmtVal(val(r, 'n'), 'n'), 'n'], ['人口增長率', (r) => fmtVal(val(r, 'g'), 'g'), 'g'], ['社會增加數', (r) => fmtVal(val(r, 'c'), 'c'), 'c'], ['社會增加率', (r) => fmtVal(val(r, 's'), 's'), 's'], ['自然增加數', (r) => fmtVal(val(r, 'z'), 'z'), 'z'], ['自然增加率', (r) => fmtVal(val(r, 'x'), 'x'), 'x']];
   const when = isAge(m) ? `資料時間 ${META.age.label}` : tl.on ? frameLabel(curFrame()).join(' ') : `${period().label}（${rocLabel(period().start)} → ${rocLabel(period().end)}）`;
   openSheet(`<h2>比較表</h2><div class="sub">${esc(when)}・依${METRIC[m]}排序</div>
     <div class="cmp-table"><table><thead><tr><th>區域</th>${cols.map(([h, , k]) => `<th${k === m ? ' class="on"' : ''}>${h}</th>`).join('')}</tr></thead>
@@ -853,7 +865,7 @@ function selectArea(code, keepScroll = false) {
   } else {
     const cur = metric();
     const kpi = (m) => `<div class="kpi${cur === m ? ' on' : ''}"><div class="k">${METRIC[m]}</div><div class="v"><i style="background:${cur === m ? color(val(rec, m)) : 'transparent'}"></i>${fmtVal(val(rec, m), m)}</div></div>`;
-    html += `<div class="kpis">${kpi('n')}${kpi('g')}${kpi('c')}${kpi('s')}</div>`;
+    html += `<div class="kpis">${kpi('n')}${kpi('g')}${kpi('c')}${kpi('s')}${kpi('z')}${kpi('x')}</div>`;
     const rows = [
       ['期初人口', fmtInt(rec[F.ps])],
       ['期末人口', fmtInt(rec[F.pe])],
@@ -921,6 +933,7 @@ function openAbout() {
     <h3>指標</h3>
     <p><b>人口增加數</b>＝期末人口 − 期初人口 − 村里界線調整。扣除界線調整，是為了不讓里的合併或分割看起來像人口暴增或暴跌。<b>人口增長率</b>＝人口增加數 ÷ 期初人口。</p>
     <p><b>社會增加數</b>＝期間內遷入 − 遷出的人數，只看人口移動，不含出生與死亡。遷入遷出包含跨縣市、跨區，以及同區內不同里之間的遷移。<b>社會增加率</b>＝社會增加數 ÷ 期初人口。</p>
+    <p><b>自然增加數</b>＝出生 − 死亡，由「人口增減 − 社會增加 − 村里界線調整」推算（含少量其他戶籍登記）。<b>自然增加率</b>＝自然增加數 ÷ 期初人口。和社會增加並排看，可以分辨一個地方是「生得少、老化」還是「人搬走」。</p>
     <p>「人數」容易受區域大小影響，人口多的地方數字自然大；「比率」則能比較大小不同的區域。</p>
     <p><b>年齡結構</b>顯示最新月份 65 歲以上與 0–14 歲人口占總人口的比例。顏色以全國比例為中心：紅色代表高於全國，藍色代表低於全國。</p>
     <h3>色階基準</h3>
@@ -1042,8 +1055,8 @@ async function go() {
       tl.frame = Math.min(tl.frame, tlFrames().length - 1);
     }
   } else if (tl.on) {
+    tl.on = false; // before tlStop(), which would otherwise write the playback back into the URL
     tlStop();
-    tl.on = false;
     $('frame-label').hidden = true;
     placeSheet();
   }
@@ -1146,8 +1159,8 @@ async function tlOpen() {
   tlPlay();
 }
 function tlClose() {
-  tlStop();
   tl.on = false;
+  tlStop();
   $('frame-label').hidden = true;
   placeSheet();
   rerender();
@@ -1176,7 +1189,7 @@ async function init() {
       if (!v || v === state[key]) return;
       state[key] = v;
       // the age structure is a single month: leave playback
-      if (state.kind === 'a' && tl.on) { tlStop(); tl.on = false; $('frame-label').hidden = true; placeSheet(); }
+      if (state.kind === 'a' && tl.on) { tl.on = false; tlStop(); $('frame-label').hidden = true; placeSheet(); }
       rerender();
     });
   }
