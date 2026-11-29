@@ -79,8 +79,9 @@ const sig2 = (v) => {
 export function colorFn() {
   const r = RAMPS;
   const m = metric();
-  // births run along one sequential red ramp: its lower half below the centre, upper half above
-  const seqI = isBirth(m) ? piecewise(interpolateLab, r.seq) : null;
+  // quantities that cannot be negative (births, age shares) run along one sequential red ramp:
+  // its lower half below the centre, upper half above. Changes keep blue (down) – red (up).
+  const seqI = isBirth(m) || (isAge(m) && !ageChange()) ? piecewise(interpolateLab, r.seq) : null;
   const coldI = seqI ? (t) => seqI(t / 2) : piecewise(interpolateLab, [...r.cold, r.mid]);
   const hotI = seqI ? (t) => seqI(0.5 + t / 2) : piecewise(interpolateLab, [r.mid, ...r.hot]);
   const sc = currentScale();
@@ -92,7 +93,7 @@ export function colorFn() {
     // symmetric around it, so equal distances get equally deep colours
     center = store.META.age.avg[m];
     const r = Math.max(Math.ceil(Math.max(center - lo, hi - center) * 100) / 100, 0.01);
-    lo = center - r;
+    lo = Math.max(center - r, 0);
     hi = center + r;
   } else if (isBirth(m)) {
     // births centre on the typical value of the baseline (median count / overall rate)

@@ -103,8 +103,8 @@ button, select { font: inherit; color: inherit; }
 #map .outline-halo { stroke: #fff; stroke-opacity: 0.9; stroke-width: 3.2; }
 #map[data-level="county"] .outline { stroke-opacity: 0.85; stroke-width: 2; }
 #map[data-level="county"] .outline-halo { stroke-width: 4.5; }
-#map[data-level="town"] .outline { stroke-opacity: 0.9; stroke-width: 3; }
-#map[data-level="town"] .outline-halo { stroke-width: 6; }
+#map[data-level="town"] .outline { stroke-opacity: 0.85; stroke-width: 1.6; }
+#map[data-level="town"] .outline-halo { stroke-width: 3.6; }
 #map .hl { fill: none; stroke: var(--stroke-strong); stroke-width: 2.5; vector-effect: non-scaling-stroke; pointer-events: none; }
 #map .label { font-size: 12px; fill: var(--text); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; text-anchor: middle; pointer-events: none; font-weight: 600; }
 #map .inset-frame { fill: none; stroke: var(--line); stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
@@ -266,7 +266,9 @@ table.facts td:last-child { text-align: right; }
 .pill-cmp[hidden] { display: none; }
 .crumbs .plus { font-size: 15px; font-weight: 600; color: var(--accent); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 #map .outline.unit { stroke-width: 3.5; stroke-opacity: .95; }
+#map[data-level="town"] .outline.unit { stroke-width: 2; }
 #map .outline-halo.unit { stroke-width: 6.5; }
+#map[data-level="town"] .outline-halo.unit { stroke-width: 4; }
 #map .outline.partial { stroke-dasharray: 7 5; }
 .cmp-table { overflow-x: auto; margin: 4px 0 8px; }
 .cmp-table table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
