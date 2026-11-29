@@ -41,8 +41,9 @@
 `.github/workflows/update-data.yml` 每兩個月更新一次：在單數月（1、3、5、7、9、11 月）的 8、18、28 日台灣時間 11:23 執行，每次會補齊上次之後公布的所有月份：
 
 1. `scripts/fetch_ris.py --update` 下載最新已存月份之後的新資料，直到 API 回覆「查無資料」為止
-2. `scripts/build_data.py` 重算網站資料，期末月份自動改為最新月份；`scripts/build_timeline.py` 重算播放用的每月時間序列（`public/data/timeline/`）
-3. 有新資料就 commit 到 `main`，並部署到 GitHub Pages；沒有新資料就結束，不會 commit
+2. `scripts/validate_data.py` 檢查資料是否合理（欄位齊全、筆數、全國村里調整合計為 0、每月人口變化、推算的自然增加是否合理等）；不通過就停止，不會 commit 也不會發布，GitHub 會寄失敗通知給 repo 擁有者
+3. `scripts/build_data.py` 重算網站資料，期末月份自動改為最新月份；`scripts/build_timeline.py` 重算播放用的每月時間序列（`public/data/timeline/`）
+4. 有新資料就 commit 到 `main`，並部署到 GitHub Pages；沒有新資料就結束，不會 commit
 
 也可以在 Actions 頁面手動執行「Update population data」。
 

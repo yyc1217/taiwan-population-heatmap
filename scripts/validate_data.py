@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Sanity checks on the raw RIS data before the site is rebuilt (run by update-data.yml).
+
+The RIS API has changed its format before (113/08 came with Chinese field names), so a bad month
+must stop the automatic update instead of being published. For every month it checks:
+
+  1. every row has a 11-digit village code and the numeric fields the site uses
+  2. the number of villages is plausible and close to the previous month
+  3. ODRP013 (population) and ODRP011 (migration) cover the same villages
+  4. boundary transfers (村里調整) cancel out nationally: Σ(增 − 減) = 0
+  5. total population changes by less than 0.5% from the previous month
+  6. the implied natural increase, Δpopulation − net migration − transfers (= births − deaths),
+     is plausible nationally, and for almost every village (a misread migration field breaks
+     this for thousands of villages at once)
+
+Thresholds sit well outside what 107/01–115/10 shows: 7,734–7,832 villages a month, national
+natural increase −11,481 … +2,377 a month, at most 11 villages a month off by more than
+max(20, 1% of population), population change within ±0.25%, transfers always summing to 0.
+
+Exit status 1 with a list of problems if any check fails.
+"""
+import os, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from build_data import FIRST, RAW, load, months_between, num  # noqa: E402
+
+POP_FIELDS = ["people_total"]
+FLOW_FIELDS = [f"{k}_{s}" for k in ("in_total", "out_total", "in_migrants", "out_migrants", "vlg_chg_add", "vlg_chg_dec") for s in ("m", "f")]
+
+
+def main():
+    def newest(ds):
+        return max(f[:5] for f in os.listdir(os.path.join(RAW, ds)) if f.endswith(".csv.gz"))
+
+    end = sys.argv[1] if len(sys.argv) > 1 else min(newest("ODRP013"), newest("ODRP011"))
+    months = [FIRST] + months_between(FIRST, end)
+    problems = []
+
+    def bad(ym, msg):
+        problems.append(f"{ym}: {msg}")
+
+    def rows_ok(ym, ds, rows, fields):
+        ok = True
+        for r in rows:
+            c = r.get("district_code", "")
+            if len(c) != 11 or not c.isdigit():
+                bad(ym, f"{ds} has a malformed village code {c!r}")
+                return False
+            for f in fields:
+                v = r.get(f)
+                if v is None or not str(v).lstrip("-").isdigit():
+                    bad(ym, f"{ds} field {f!r} missing or not a number (village {c}: {v!r})")
+                    ok = False
+                    break
+            if not ok:
+                return False
+        return True
+
+    prev = None
+    for k, ym in enumerate(months):
+        pop_rows = load("ODRP013", ym)
+        if not rows_ok(ym, "ODRP013", pop_rows, POP_FIELDS):
+            prev = None
+            continue
+        pop = {r["district_code"]: int(r["people_total"]) for r in pop_rows}
+        if not 7000 <= len(pop) <= 9000:
+            bad(ym, f"ODRP013 has {len(pop)} villages (expected about 7,700–7,800)")
+        if prev is not None and abs(len(pop) - len(prev)) > 0.02 * len(prev):
+            bad(ym, f"village count jumped from {len(prev)} to {len(pop)}")
+        if k:
+            flow_rows = load("ODRP011", ym)
+            if rows_ok(ym, "ODRP011", flow_rows, FLOW_FIELDS):
+                flow = {r["district_code"]: r for r in flow_rows}
+                diff = set(flow) ^ set(pop)
+                if len(diff) > 20:
+                    bad(ym, f"ODRP011 and ODRP013 differ in {len(diff)} villages")
+                soc = {c: num(r, "in_total") - num(r, "out_total") + num(r, "in_migrants") - num(r, "out_migrants") for c, r in flow.items()}
+                adj = {c: num(r, "vlg_chg_add") - num(r, "vlg_chg_dec") for c, r in flow.items()}
+                if abs(sum(adj.values())) > 10:
+                    bad(ym, f"boundary transfers do not cancel out nationally (Σ = {sum(adj.values())})")
+                if prev is not None:
+                    total, ptotal = sum(pop.values()), sum(prev.values())
+                    if abs(total - ptotal) > 0.005 * ptotal:
+                        bad(ym, f"total population changed {total - ptotal:+,} ({(total - ptotal) / ptotal:+.2%}) in one month")
+                    natural = total - ptotal - sum(soc.values()) - sum(adj.values())
+                    if not -20000 <= natural <= 8000:
+                        bad(ym, f"implied national natural increase {natural:+,} is implausible")
+                    off = [c for c in flow if c in pop and c in prev
+                           and abs(pop[c] - prev[c] - soc[c] - adj[c]) > max(20, 0.01 * prev[c])]
+                    if len(off) > 50:
+                        bad(ym, f"{len(off)} villages have an implausible implied natural increase (e.g. {off[:3]})")
+        prev = pop
+
+    if problems:
+        print(f"Data check FAILED ({len(problems)} problems):")
+        for p in problems:
+            print("  -", p)
+        sys.exit(1)
+    print(f"Data check passed: {months[0]} – {months[-1]}, {len(months)} months.")
+
+
+if __name__ == "__main__":
+    main()
