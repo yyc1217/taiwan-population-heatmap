@@ -258,7 +258,10 @@ function draw() {
         .datum({ code, f, path: g.path })
         .on('click', (ev, d) => {
           ev.stopPropagation();
-          selectArea(d.code);
+          // national map: a tap goes straight into that county's village map
+          const cc = d.code.slice(0, 5);
+          if (!state.county && META.villageCounties.includes(cc)) location.hash = `#${cc}`;
+          else selectArea(d.code);
         })
         .on('pointermove', (ev, d) => {
           if (ev.pointerType !== 'mouse') return;
@@ -449,7 +452,8 @@ function openAbout() {
     <h3>色階基準</h3>
     <p>色階的上下限取該基準中各區域（人口 200 人以上）的第 5 與第 95 百分位數，超過的區域顯示為最深色。「全國基準」用全國所有的里，可以和其他縣市相比；「縣市基準」只用該縣市的里，比較容易看出縣市內部的差異。</p>
     <h3>資料</h3>
-    <p>人口：內政部戶政司 戶籍人口統計（開放資料 ODRP013、ODRP011），每月資料，目前更新至 ${rocLabel(META.end)}。目前期間：${rocLabel(p.start)} → ${rocLabel(p.end)}。</p>
+    <p>人口：<a href="https://www.ris.gov.tw/app/portal/346" target="_blank" rel="noopener">內政部戶政司</a> 戶籍人口統計開放資料（ODRP013 各村里現住人口數、ODRP011 各村里遷入遷出統計），每月自動更新，目前資料到 ${rocLabel(META.end)}。目前期間：${rocLabel(p.start)} → ${rocLabel(p.end)}。</p>
+    <p>原始資料與處理程式都公開在 <a href="https://github.com/yyc1217/taiwan-population-heatmap/tree/main/data/raw" target="_blank" rel="noopener">GitHub</a>，可自由下載使用。</p>
     <p>界圖：內政部國土測繪中心 村里界圖（${esc(cache.nation?.source?.file ?? '')}；村里 ${esc(cache[META.villageCounties[0]]?.geo?.source?.file ?? 'VILLAGE_NLSC')}），經 pdmaptw 簡化。依政府資料開放授權條款使用。</p>
     <p class="note">戶籍人口不等於實際居住人口。新設的里在期間起點尚無資料，會顯示為灰色。</p></div>`);
 }

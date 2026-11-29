@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn cached RIS JSON (data/raw) into compact files for the site (public/data).
+"""Turn the raw RIS data (data/raw/<dataset>/<yyymm>.csv.gz) into compact files for the site (public/data).
 
 Per village and period (start month s -> end month e):
   pop_s, pop_e        戶籍人口 at s and e                         (ODRP013)
@@ -12,7 +12,7 @@ Per village and period (start month s -> end month e):
 Identity checked on 桃園市 114/09->114/10: Δpop = births − deaths + (in_total − out_total)
 + (in_migrants − out_migrants) + (vlg_chg_add − vlg_chg_dec) holds for every village.
 """
-import json, os, sys
+import csv, gzip, json, os, sys
 from collections import defaultdict
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -51,11 +51,11 @@ def months_between(s, e):  # (s, e]
 
 
 def load(ds, ym):
-    p = os.path.join(RAW, ds, f"{ym}.json")
+    p = os.path.join(RAW, ds, f"{ym}.csv.gz")
     if not os.path.exists(p):
         sys.exit(f"missing {p} — run: python3 scripts/fetch_ris.py {ds} {ym}")
-    with open(p, encoding="utf-8") as f:
-        rows = json.load(f)
+    with gzip.open(p, "rt", encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
     if rows and "district_code" not in rows[0]:  # some months are published with Chinese field names
         rows = [{ZH_KEYS.get(k, k): v for k, v in r.items()} for r in rows]
     return rows
@@ -72,7 +72,11 @@ def roc_label(ym):
 def main():
     # end month: latest cached population file, or override with argv[1] (e.g. for testing)
     global COUNTIES
-    end = sys.argv[1] if len(sys.argv) > 1 else max(f[:5] for f in os.listdir(os.path.join(RAW, "ODRP013")))
+    # default: the latest month present in both datasets
+    def newest(ds):
+        return max(f[:5] for f in os.listdir(os.path.join(RAW, ds)) if f.endswith(".csv.gz"))
+
+    end = sys.argv[1] if len(sys.argv) > 1 else min(newest("ODRP013"), newest("ODRP011"))
     periods = [
         {"id": "1y", "label": "近 1 年", "start": ym_add(end, -12)},
         {"id": "3y", "label": "近 3 年", "start": ym_add(end, -36)},

@@ -1,63 +1,138 @@
 #!/usr/bin/env python3
 """Download village-level household registration stats from the MOI RIS open API.
 
-Caches raw JSON under data/raw/<dataset>/<yyymm>.json (all of Taiwan, all pages merged).
-  ODRP013: population by village (people_total) — used at period endpoints
-  ODRP011: in/out migration by village (monthly) — summed over the period
-  ODRP012: births/deaths by village (monthly)
+Each month is stored as data/raw/<dataset>/<yyymm>.csv.gz: every field the API returns,
+unchanged, one row per village (all of Taiwan, all pages merged). data/raw/manifest.json
+records the source URL and download time of each file.
 
-Usage: fetch_ris.py <dataset> <yyymm> [<yyymm> ...]   or   fetch_ris.py <dataset> <from>-<to>
+  ODRP013  各村里現住人口數（新增區域代碼）   people_total per village
+  ODRP011  各村里遷入遷出統計（新增區域代碼） in/out migration per village
+
+Usage:
+  fetch_ris.py <dataset> <yyymm> [<yyymm> ...]   specific months
+  fetch_ris.py <dataset> <from>-<to>             a range of months
+  fetch_ris.py --update                          every month after the latest stored one,
+                                                 for both datasets, until the API has no more
 """
-import json, os, sys, time, urllib.request
+import csv, gzip, io, json, os, sys, time, urllib.request
+from datetime import datetime, timezone
 
 BASE = "https://www.ris.gov.tw/rs-opendata/api/v1/datastore"
-ROOT = os.path.join(os.path.dirname(__file__), "..", "data", "raw")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "raw")
+MANIFEST = os.path.join(ROOT, "manifest.json")
+DATASETS = {
+    "ODRP013": "現住人口數按性別及原住民身分分（新增區域代碼）",
+    "ODRP011": "遷入遷出統計表（新增區域代碼）",
+}
+FIRST = "10701"  # first month the coded village datasets exist
+
+
+def ym_add(ym, k):
+    y, m = int(ym[:-2]), int(ym[-2:]) - 1 + k
+    return f"{y + m // 12:03d}{m % 12 + 1:02d}"
 
 
 def months(spec):
     if "-" not in spec:
         return [spec]
     a, b = spec.split("-")
-    y, m = int(a[:-2]), int(a[-2:])
-    out = []
-    while (y, m) <= (int(b[:-2]), int(b[-2:])):
-        out.append(f"{y:03d}{m:02d}")
-        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    out, m = [], a
+    while m <= b:
+        out.append(m)
+        m = ym_add(m, 1)
     return out
+
+
+def path_of(ds, ym):
+    return os.path.join(ROOT, ds, f"{ym}.csv.gz")
 
 
 def get(url):
     for i in range(5):
         try:
-            with urllib.request.urlopen(url, timeout=90) as r:
+            with urllib.request.urlopen(url, timeout=120) as r:
                 return json.load(r)
-        except Exception as e:  # noqa
+        except Exception as e:  # noqa: BLE001 - retry on any network/parse error
             print("  retry", i, e, file=sys.stderr)
-            time.sleep(3 * (i + 1))
-    raise RuntimeError(url)
+            time.sleep(5 * (i + 1))
+    raise RuntimeError(f"failed: {url}")
 
 
-def fetch(ds, ym):
-    path = os.path.join(ROOT, ds, f"{ym}.json")
+def load_manifest():
+    if os.path.exists(MANIFEST):
+        with open(MANIFEST, encoding="utf-8") as f:
+            return json.load(f)
+    return {}
+
+
+def save_manifest(man):
+    with open(MANIFEST, "w", encoding="utf-8") as f:
+        json.dump(man, f, ensure_ascii=False, indent=1, sort_keys=True)
+        f.write("\n")
+
+
+def write_csv_gz(path, rows):
+    fields = list(rows[0].keys())
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=fields, lineterminator="\n")
+    w.writeheader()
+    w.writerows(rows)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    # mtime=0 so re-compressing identical data gives identical bytes (clean git diffs)
+    with open(path, "wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=9, mtime=0) as gz:
+        gz.write(buf.getvalue().encode("utf-8"))
+
+
+def fetch(ds, ym, man):
+    """Download one month. Returns True if stored (or already present), False if the API has no data."""
+    path = path_of(ds, ym)
     if os.path.exists(path):
-        return
+        return True
     rows, page, total = [], 1, 1
     while page <= total:
-        d = get(f"{BASE}/{ds}/{ym}?page={page}")
+        url = f"{BASE}/{ds}/{ym}?page={page}"
+        d = get(url)
         if d.get("responseCode") != "OD-0101-S":
             print(f"{ds} {ym}: {d.get('responseMessage')}")
-            return
+            return False
         total = int(d["totalPage"])
         rows += d["responseData"]
         page += 1
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(rows, f, ensure_ascii=False)
+    write_csv_gz(path, rows)
+    man.setdefault(ds, {})[ym] = {
+        "url": f"{BASE}/{ds}/{ym}",
+        "rows": len(rows),
+        "fetched": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    save_manifest(man)
     print(f"{ds} {ym}: {len(rows)} rows")
+    return True
+
+
+def latest(ds):
+    d = os.path.join(ROOT, ds)
+    got = [f[:5] for f in os.listdir(d) if f.endswith(".csv.gz")] if os.path.isdir(d) else []
+    return max(got) if got else None
+
+
+def update(man):
+    now = datetime.now(timezone.utc)
+    this_month = f"{now.year - 1911:03d}{now.month:02d}"
+    added = 0
+    for ds in DATASETS:
+        m = ym_add(latest(ds), 1) if latest(ds) else FIRST
+        while m <= this_month and fetch(ds, m, man):
+            added += 1
+            m = ym_add(m, 1)
+    print("new files:", added)
 
 
 if __name__ == "__main__":
-    ds = sys.argv[1]
-    for spec in sys.argv[2:]:
-        for ym in months(spec):
-            fetch(ds, ym)
+    man = load_manifest()
+    if sys.argv[1:] == ["--update"]:
+        update(man)
+    else:
+        ds = sys.argv[1]
+        for spec in sys.argv[2:]:
+            for ym in months(spec):
+                fetch(ds, ym, man)
