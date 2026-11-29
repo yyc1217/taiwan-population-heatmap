@@ -308,6 +308,8 @@ function draw() {
       currentFeatures.push({ code, f, path: g.path });
     }
   }
+  svg.attr('data-level', state.town ? 'town' : state.county ? 'county' : 'nation');
+  for (const o of outlines) gOutline.append('path').attr('class', 'outline-halo').attr('d', o.path(o.geom));
   for (const o of outlines) gOutline.append('path').attr('class', 'outline').attr('d', o.path(o.geom));
 
   gLabels

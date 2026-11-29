@@ -96,7 +96,14 @@ button, select { font: inherit; color: inherit; }
 #map .nd-bg { fill: var(--surface); }
 #map .nd-ln { stroke: var(--nodata); stroke-width: 3; }
 #map .area.off { fill: var(--surface-2); stroke: var(--line); cursor: default; pointer-events: none; }
-#map .outline { fill: none; stroke: var(--stroke-strong); stroke-opacity: 0.55; stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+/* boundary lines: a white halo underneath keeps them visible on dark fills; heavier on deeper levels */
+#map .outline, #map .outline-halo { fill: none; vector-effect: non-scaling-stroke; pointer-events: none; stroke-linejoin: round; }
+#map .outline { stroke: var(--stroke-strong); stroke-opacity: 0.7; stroke-width: 1.2; }
+#map .outline-halo { stroke: #fff; stroke-opacity: 0.9; stroke-width: 3.2; }
+#map[data-level="county"] .outline { stroke-opacity: 0.85; stroke-width: 2; }
+#map[data-level="county"] .outline-halo { stroke-width: 4.5; }
+#map[data-level="town"] .outline { stroke-opacity: 0.9; stroke-width: 3; }
+#map[data-level="town"] .outline-halo { stroke-width: 6; }
 #map .hl { fill: none; stroke: var(--stroke-strong); stroke-width: 2.5; vector-effect: non-scaling-stroke; pointer-events: none; }
 #map .label { font-size: 12px; fill: var(--text); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; text-anchor: middle; pointer-events: none; font-weight: 600; }
 #map .inset-frame { fill: none; stroke: var(--line); stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
