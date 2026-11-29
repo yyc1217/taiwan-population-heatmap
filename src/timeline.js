@@ -1,5 +1,6 @@
 // Playback data: decoding monthly series, frames, and records for a frame.
-import { ccOf, comparing, getJSON, involvedCounties, rocLabel, state, store, tl, tlCache } from './state.js';
+import { isBirth } from './constants.js';
+import { ccOf, comparing, getJSON, involvedCounties, metric, rocLabel, state, store, tl, tlCache } from './state.js';
 
 // Encoded series (see scripts/build_timeline.py): i = first month index, p = [P[i], ΔP...],
 // s = monthly net migration from month i+1, a = sparse boundary transfers [[k, n]].
@@ -81,8 +82,9 @@ export function tlRec(se, m, b) {
 export function frameLabel([m, q]) {
   const ms = store.TLMETA.months, y = +ms[m].slice(0, -2), mo = +ms[m].slice(-2);
   const since = `自${rocLabel(ms[0])}起累計`;
-  if (tl.step === 'month') return [`${y}年${mo}月`, tl.mode === 'cum' ? since : '當月增減'];
+  const chg = isBirth(metric()) ? '' : '增減'; // births only count up
+  if (tl.step === 'month') return [`${y}年${mo}月`, tl.mode === 'cum' ? since : `當月${chg}`];
   if (tl.mode === 'cum') return [mo === 12 ? `${y}年底` : `${y}年${mo}月`, since];
   const qy = +ms[q].slice(0, -2), from = qy === y ? +ms[q].slice(-2) + 1 : 1;
-  return [from === 1 && mo === 12 ? `${y}年` : `${y}年${from}–${mo}月`, '當年增減'];
+  return [from === 1 && mo === 12 ? `${y}年` : `${y}年${from}–${mo}月`, `當年${chg}`];
 }

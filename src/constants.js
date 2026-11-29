@@ -105,6 +105,8 @@ export const RAMPS = {
   cold: ['#0e3d7e', '#1b64be', '#338ced', '#84b9f3', '#cce3fd'],
   mid: '#efefef',
   hot: ['#fdd5cf', '#f59a8a', '#e5574a', '#c0302a', '#7f1d1d'],
+  // births: one hue from light (fewest) to dark (most), so blue never reads as "negative" there
+  seq: ['#fbf7cf', '#dcefa6', '#a6d98c', '#62bb70', '#2a9356', '#0e6a40', '#05432a'],
 };
 
  // projection and +/- button groups of the last draw (for placing buttons on zoom)
