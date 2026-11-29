@@ -82,6 +82,7 @@ const tlCache = {}; // decoded monthly series: 'towns' (national) or county code
 const scaleCache = {};
 let transform = zoomIdentity;
 let currentFeatures = [];
+let pendingToast = null; // message shown after a +/- navigation
 let cmpView = null; // projection and +/- button groups of the last draw (for placing buttons on zoom)
 const MAX_VILLAGES = 2500; // cap on villages drawn at once while comparing
 
@@ -314,6 +315,9 @@ function frameLabel([m, q]) {
 }
 
 // ---------- render ----------
+// county / town maps keep clear of the +/- buttons around the edge (and the tools on the right)
+const RING = 40, TOOLS = 64;
+const ringExtent = (w, h) => [[RING, RING], [w - TOOLS - RING / 2, h - RING]];
 function size() {
   const r = $('map-wrap').getBoundingClientRect();
   return [Math.max(r.width, 100), Math.max(r.height, 100)];
@@ -368,7 +372,7 @@ function draw() {
     const topos = involvedCounties().map((cc) => cache[cc].geo.topo);
     for (const topo of topos) for (const f of feature(topo, topo.objects.pdmaptw).features) if (towns.has(townOf(f.properties.code))) vills.push(f);
     const pad = 16;
-    const proj = geoMercator().fitExtent([[pad, pad], [w - pad, h - pad]], fitShape(vills));
+    const proj = geoMercator().fitExtent(ringExtent(w, h), fitShape(vills));
     const path = geoPath(proj);
     groups = [{ features: vills, path }];
     for (const topo of topos) {
@@ -396,7 +400,7 @@ function draw() {
     const { topo } = cache[state.county].geo;
     const vills = feature(topo, topo.objects.pdmaptw).features.filter((f) => townOf(f.properties.code) === state.town);
     const pad = 16;
-    const proj = geoMercator().fitExtent([[pad, pad], [w - pad, h - pad]], fitShape(vills));
+    const proj = geoMercator().fitExtent(ringExtent(w, h), fitShape(vills));
     const path = geoPath(proj);
     cmpView = { proj };
     groups = [{ features: vills, path }];
@@ -414,7 +418,7 @@ function draw() {
     const inInsetTown = (code) => inset && code.startsWith(inset.town);
     const mainV = vills.filter((f) => !inInsetTown(f.properties.code));
     const pad = 16;
-    const proj = geoMercator().fitExtent([[pad, pad], [w - pad, h - pad]], fitShape(mainV));
+    const proj = geoMercator().fitExtent(ringExtent(w, h), fitShape(mainV));
     const path = geoPath(proj);
     cmpView = { proj };
     groups = [{ features: mainV, path }];
@@ -582,7 +586,8 @@ const villagesIn = (towns) => towns.reduce((n, t) => n + (TOWNS[t]?.k ?? 0), 0);
 function buildCompareButtons() {
   const layer = $('cmp-layer');
   layer.innerHTML = '';
-  if (!state.county || !cmpView || tl.on && tl.playing) { cmpView && (cmpView.buttons = []); return; }
+  if (cmpView) cmpView.buttons = [];
+  if (!state.county || !cmpView || (tl.on && tl.playing)) return;
   const nb = nbInfo();
   const shown = shownTowns();
   const addable = new Map(), removable = new Map();
@@ -599,22 +604,23 @@ function buildCompareButtons() {
   }
   const used = villagesIn([...shown]);
   const buttons = [];
-  for (const g of addable.values()) {
-    const over = used + villagesIn(g.towns) > MAX_VILLAGES;
-    const text = state.town ? `＋${g.short}` : `＋${g.short}（${g.towns.length}區）`;
-    buttons.push({ kind: 'add', g, text, over, at: centreOf(g.towns) });
-  }
-  for (const g of removable.values()) buttons.push({ kind: 'remove', g, text: `－${g.short}`, at: centreOf(g.towns) });
+  for (const g of removable.values()) buttons.push({ kind: 'remove', g });
+  for (const g of addable.values()) buttons.push({ kind: 'add', g, over: used + villagesIn(g.towns) > MAX_VILLAGES });
   for (const b of buttons) {
+    b.dir = dirOf(centreOf(b.g.towns));
+    const names = b.g.towns.map((t) => TOWNS[t].n.slice(3)).join('、'); // the group label already names the county
+    const desc = state.town ? b.g.label : `${b.g.label}（${names}）`;
     const el = document.createElement('button');
     el.type = 'button';
     el.className = `cmp-btn ${b.kind}`;
-    el.textContent = b.text;
-    if (b.over) { el.disabled = true; el.title = '同時顯示的里太多，請先移除其他區域'; }
-    el.setAttribute('aria-label', b.kind === 'add' ? `加入比較：${b.g.towns.map((t) => TOWNS[t].n).join('、')}` : `移除比較：${b.g.label}`);
+    el.textContent = b.kind === 'add' ? '+' : '−';
+    el.title = `${b.kind === 'add' ? '加入比較' : '移除比較'}：${desc}`;
+    el.setAttribute('aria-label', el.title);
+    if (b.over) { el.disabled = true; el.title = `${desc}：同時顯示的里太多，請先移除其他區域`; }
     el.addEventListener('click', (ev) => {
       ev.stopPropagation();
       const extra = b.kind === 'add' ? [...state.extra, ...b.g.towns] : state.extra.filter((t) => !b.g.towns.includes(t));
+      pendingToast = `${b.kind === 'add' ? '已加入' : '已移除'}：${desc}`;
       location.hash = hashOf(state.town ?? state.county, extra);
     });
     layer.appendChild(el);
@@ -628,41 +634,25 @@ const centreOf = (towns) => {
   return [cs.reduce((s, c) => s + c[0], 0) / cs.length, cs.reduce((s, c) => s + c[1], 0) / cs.length];
 };
 
-// '+' buttons sit on the map edge in the direction of their neighbour; '−' on the added area
+// fixed compass slots around the map edge (independent of zoom); several buttons in one
+// direction line up along that edge, removals first
 function placeCompareButtons() {
   if (!cmpView?.buttons?.length) return;
   const [w, h] = size();
-  const box = [10, 10, w - 64, h - 10]; // keep clear of the zoom / list buttons on the right
-  const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
-  const placed = [];
-  const hit = (x, y, bw, bh) => placed.some((p) => Math.abs(p.x - x) < (p.w + bw) / 2 + 4 && Math.abs(p.y - y) < (p.h + bh) / 2 + 4);
-  // removals first so the '+' buttons step around them
-  const order = [...cmpView.buttons].sort((a, b) => (a.kind === 'remove' ? 0 : 1) - (b.kind === 'remove' ? 0 : 1));
-  for (const b of order) {
-    const bw = b.el.offsetWidth || b.text.length * 13 + 20, bh = b.el.offsetHeight || 30;
-    const r = [box[0] + bw / 2, box[1] + bh / 2, box[2] - bw / 2, box[3] - bh / 2];
-    let [x, y] = cmpView.proj(b.at);
-    x = transform.applyX(x); y = transform.applyY(y);
-    let alongY = true; // which way to slide when crowded
-    if (b.kind === 'add') {
-      const dx = x - cx, dy = y - cy;
-      const tx = dx > 0 ? (r[2] - cx) / dx : dx < 0 ? (r[0] - cx) / dx : Infinity;
-      const ty = dy > 0 ? (r[3] - cy) / dy : dy < 0 ? (r[1] - cy) / dy : Infinity;
-      const t = Math.min(tx, ty);
-      x = cx + dx * t; y = cy + dy * t;
-      alongY = tx <= ty; // on a side edge slide up/down, on top/bottom slide sideways
-    } else {
-      x = Math.min(r[2], Math.max(r[0], x)); y = Math.min(r[3], Math.max(r[1], y));
-    }
-    let nx = x, ny = y;
-    for (let k = 1; hit(nx, ny, bw, bh) && k < 16; k++) {
-      const off = (k % 2 ? 1 : -1) * Math.ceil(k / 2);
-      if (alongY) ny = Math.min(r[3], Math.max(r[1], y + off * (bh + 6)));
-      else nx = Math.min(r[2], Math.max(r[0], x + off * (bw / 2 + 8)));
-    }
-    placed.push({ x: nx, y: ny, w: bw, h: bh });
-    b.el.style.left = `${nx}px`;
-    b.el.style.top = `${ny}px`;
+  const S = 34, GAP = 6, M = 6 + S / 2; // button size, spacing, margin to the edge
+  const L = M, R = w - TOOLS - S / 2, T = M, B = h - M, CX = (L + R) / 2, CY = (T + B) / 2;
+  // [x, y, step dx, step dy] per direction index (0 東, 1 東北, 2 北, 3 西北, 4 西, 5 西南, 6 南, 7 東南)
+  const slot = [[R, CY, 0, 1], [R, T, -1, 0], [CX, T, 1, 0], [L, T, 1, 0], [L, CY, 0, 1], [L, B, 1, 0], [CX, B, 1, 0], [R, B, -1, 0]];
+  const bySlot = {};
+  for (const b of cmpView.buttons) (bySlot[b.dir] ??= []).push(b);
+  for (const [d, list] of Object.entries(bySlot)) {
+    const [x0, y0, dx, dy] = slot[d];
+    const centred = d % 2 === 0; // mid-edge slots spread both ways, corners step inward
+    list.forEach((b, k) => {
+      const off = centred ? (k - (list.length - 1) / 2) * (S + GAP) : k * (S + GAP);
+      b.el.style.left = `${x0 + dx * off}px`;
+      b.el.style.top = `${y0 + dy * off}px`;
+    });
   }
 }
 
@@ -864,7 +854,7 @@ function openAbout() {
     <h3>播放歷年變化</h3>
     <p>按「▶ 播放歷年變化」可以逐年或逐月播放。「累計」顯示從 107 年 1 月（新設的里從設立那個月）到該時間點累計增加多少；「當期」只顯示那一年或那個月的增減。整段播放使用同一組色階上下限，顏色可以前後比較。點選區域會顯示每月人口走勢圖。</p>
     <h3>與鄰近地區比較</h3>
-    <p>在縣市或鄉鎮市區頁面，地圖邊緣的「＋」按鈕可以把接壤的地區加進畫面一起比較，「－」則移除。縣市頁面依方位（北、東北、東……八個方向）分組，只加入該方向接壤的鄉鎮市區；鄉鎮市區頁面則一次加入一個相鄰的鄉鎮市區，也可以跨縣市。比較時可以改用「比較範圍基準」，並用「比較表」看各地區的合計。同時顯示的里最多約 2,500 個。</p>
+    <p>在縣市或鄉鎮市區頁面，地圖四周固定位置的「＋」按鈕（依方位排列）可以把該方向接壤的地區加進畫面一起比較，「－」則移除；點按後畫面上方會顯示加入或移除了哪些地區。縣市頁面依方位（北、東北、東……八個方向）分組，只加入該方向接壤的鄉鎮市區；鄉鎮市區頁面則一次加入一個相鄰的鄉鎮市區，也可以跨縣市。比較時可以改用「比較範圍基準」，並用「比較表」看各地區的合計。同時顯示的里最多約 2,500 個。</p>
     <h3>資料</h3>
     <p>人口：<a href="https://www.ris.gov.tw/app/portal/346" target="_blank" rel="noopener">內政部戶政司</a> 戶籍人口統計開放資料（ODRP013 各村里現住人口數、ODRP011 各村里遷入遷出統計），每月自動更新，目前資料到 ${rocLabel(META.end)}。目前期間：${rocLabel(p.start)} → ${rocLabel(p.end)}。</p>
     <p>原始資料與處理程式都公開在 <a href="https://github.com/yyc1217/taiwan-population-heatmap/tree/main/data/raw" target="_blank" rel="noopener">GitHub</a>，可自由下載使用。</p>
@@ -958,6 +948,16 @@ async function go() {
   svg.call(zoomer.transform, zoomIdentity);
   draw();
   if (tl.on) updateFrameUI();
+  if (pendingToast) { showToast(pendingToast); pendingToast = null; }
+}
+
+let toastTimer;
+function showToast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 3500);
 }
 
 // ---------- playback ----------
