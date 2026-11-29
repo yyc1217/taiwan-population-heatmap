@@ -73,8 +73,12 @@ const state = {
 };
 // remember the name toggle per viewer; storage may be unavailable (private mode etc.)
 try { if (localStorage.getItem('labels') === '0') state.labels = false; } catch {}
-let META, TOWNS;
+// playback: 累計 (cum, change since the first month) or 當期 (step, change since the previous frame)
+const tl = { on: false, mode: 'cum', step: 'year', speed: 1, frame: 0, playing: false, timer: null };
+let META, TOWNS, TLMETA = null;
 const cache = {};
+const tlCache = {}; // decoded monthly series: 'towns' (national) or county code -> {code: {i, P, S, A}}
+const scaleCache = {};
 let transform = zoomIdentity;
 let currentFeatures = [];
 
@@ -129,6 +133,7 @@ function pct(vals, q) {
 }
 
 function currentScale() {
+  if (tl.on) return tlScale();
   const pid = period().id;
   if (!state.county) return META.scales.town[pid][metric()];
   if (base() === 'town') {
@@ -173,6 +178,12 @@ function colorFn() {
 }
 
 const recOf = (code) => {
+  if (tl.on) {
+    const se = seriesOf(code);
+    if (!se) return null;
+    const [m, q] = curFrame();
+    return tlRec(se, m, tlBase(se, q));
+  }
   if (!state.county) return TOWNS[code]?.v[state.period] ?? null;
   return cache[state.county]?.data[code]?.v[state.period] ?? null;
 };
@@ -187,6 +198,87 @@ async function getJSON(url) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   return r.json();
+}
+
+// ---------- playback data ----------
+// Encoded series (see scripts/build_timeline.py): i = first month index, p = [P[i], ΔP...],
+// s = monthly net migration from month i+1, a = sparse boundary transfers [[k, n]].
+function decodeSeries(e) {
+  const N = TLMETA.months.length;
+  const P = new Array(N).fill(null), S = new Array(N).fill(0), A = new Array(N).fill(0);
+  let x = 0;
+  e.p.forEach((d, k) => { x = k ? x + d : d; P[e.i + k] = x; });
+  const s = new Array(N).fill(0), a = new Array(N).fill(0);
+  e.s.forEach((v, k) => { s[e.i + 1 + k] = v; });
+  for (const [k, v] of e.a) a[k] = v;
+  for (let k = 1; k < N; k++) { S[k] = S[k - 1] + s[k]; A[k] = A[k - 1] + a[k]; }
+  return { i: e.i, P, S, A };
+}
+
+async function ensureTimeline() {
+  if (!TLMETA) TLMETA = await getJSON('data/timeline/meta.json');
+  const key = state.county ?? 'towns';
+  if (!tlCache[key]) {
+    const raw = await getJSON(`data/timeline/${key}.json`);
+    const out = {};
+    for (const [c, e] of Object.entries(raw)) if (e) out[c] = decodeSeries(e);
+    tlCache[key] = out;
+  }
+}
+
+const seriesOf = (code) => tlCache[state.county ?? 'towns']?.[code];
+
+// frames as [month index, previous frame's month index]; must match build_timeline.py
+const framesCache = {};
+function tlFrames(step = tl.step) {
+  if (framesCache[step]) return framesCache[step];
+  const ms = TLMETA.months, n = ms.length;
+  let f;
+  if (step === 'month') f = ms.slice(1).map((_, j) => [j + 1, j]);
+  else {
+    const ends = [];
+    for (let k = 1; k < n; k++) if (ms[k].endsWith('12') || k === n - 1) ends.push(k);
+    f = ends.map((k, j) => [k, j ? ends[j - 1] : 0]);
+  }
+  return (framesCache[step] = f);
+}
+const curFrame = () => tlFrames()[Math.min(tl.frame, tlFrames().length - 1)];
+const tlBase = (se, q) => (tl.mode === 'cum' ? se.i : q);
+
+// a record shaped like the period records: [ps, pe, nat, soc, adj, g, s]
+function tlRec(se, m, b) {
+  if (b == null || m < b) return null;
+  const pb = se.P[b], pm = se.P[m];
+  if (pb == null || pm == null || pb <= 0) return null;
+  const adj = se.A[m] - se.A[b], soc = se.S[m] - se.S[b];
+  return [pb, pm, pm - pb - soc - adj, soc, adj, (pm - pb - adj) / pb, soc / pb];
+}
+
+// fixed scale for the whole animation: national ones are precomputed, county / town ones here
+function tlScale() {
+  const m = metric();
+  if (!state.county) return TLMETA.scales.town[tl.mode][tl.step][m];
+  if (base() === 'national') return TLMETA.scales.village[tl.mode][tl.step][m];
+  const key = [state.county, base() === 'town' ? state.town : '', tl.mode, tl.step, m].join('|');
+  if (scaleCache[key]) return scaleCache[key];
+  const sers = Object.entries(tlCache[state.county]).filter(([c]) => base() !== 'town' || townOf(c) === state.town).map(([, se]) => se);
+  const frames = tl.mode === 'cum' ? [tlFrames().at(-1)] : tlFrames();
+  const vals = [];
+  for (const [fm, q] of frames) for (const se of sers) {
+    const r = tlRec(se, fm, tlBase(se, q));
+    if (r && r[0] >= 200) vals.push(val(r, m));
+  }
+  vals.sort((a, b) => a - b);
+  return (scaleCache[key] = { lo: pct(vals, 0.05), hi: pct(vals, 0.95) });
+}
+
+function frameLabel([m, q]) {
+  const ms = TLMETA.months, y = +ms[m].slice(0, -2), mo = +ms[m].slice(-2);
+  const since = `自${rocLabel(ms[0])}起累計`;
+  if (tl.step === 'month') return [`${y}年${mo}月`, tl.mode === 'cum' ? since : '當月增減'];
+  if (tl.mode === 'cum') return [mo === 12 ? `${y}年底` : `${y}年${mo}月`, since];
+  const qy = +ms[q].slice(0, -2), from = qy === y ? +ms[q].slice(-2) + 1 : 1;
+  return [from === 1 && mo === 12 ? `${y}年` : `${y}年${from}–${mo}月`, '當年增減'];
 }
 
 // ---------- render ----------
@@ -355,7 +447,7 @@ function drawLegend(color) {
   const baseTxt = !state.county ? '全國鄉鎮市區' : base() === 'national' ? '全國各里' : base() === 'town' ? `${townNameOf(state.town).slice(3)}各里` : `${META.counties[state.county].name}各里`;
   $('legend').innerHTML = `
     <div class="scale">
-      <div class="ends">${esc(METRIC[metric()])}・${esc(period().label)}・${esc(baseTxt)}基準</div>
+      <div class="ends">${esc(METRIC[metric()])}・${tl.on ? (tl.mode === 'cum' ? '累計' : tl.step === 'year' ? '每年' : '每月') : esc(period().label)}・${esc(baseTxt)}基準</div>
       <div class="ramp" style="background:linear-gradient(90deg, ${stops.join(',')})"></div>
       <div class="ticks"><span>減少 ≤${fmtLimit(color.lo)}</span><span>0</span><span>≥${fmtLimit(color.hi)} 增加</span></div>
     </div>
@@ -381,10 +473,11 @@ function fullName(code, f) {
 }
 
 // ---------- sheet ----------
-function openSheet(html) {
+function openSheet(html, keepScroll = false) {
+  const top = $('sheet').scrollTop;
   $('sheet-body').innerHTML = html;
   $('sheet').hidden = false;
-  $('sheet').scrollTop = 0;
+  $('sheet').scrollTop = keepScroll ? top : 0;
 }
 function closeSheet() {
   $('sheet').hidden = true;
@@ -402,14 +495,42 @@ function rankOf(code, pool) {
 }
 
 function unitPool() {
-  if (!state.county) return Object.entries(TOWNS).map(([code, d]) => ({ code, name: d.n, rec: d.v[state.period] }));
+  if (!state.county) return Object.entries(TOWNS).map(([code, d]) => ({ code, name: d.n, rec: recOf(code) }));
   const data = cache[state.county].data;
   return Object.entries(data)
     .filter(([code]) => !state.town || townOf(code) === state.town)
-    .map(([code, d]) => ({ code, name: state.town ? d.n : `${townNameOf(d.t).slice(3)} ${d.n}`, rec: d.v[state.period], town: townOf(code) }));
+    .map(([code, d]) => ({ code, name: state.town ? d.n : `${townNameOf(d.t).slice(3)} ${d.n}`, rec: recOf(code), town: townOf(code) }));
 }
 
-function selectArea(code) {
+// monthly population line for the info card, with the period (or the playback frame) shaded
+function trendHtml(code) {
+  const se = seriesOf(code);
+  if (!TLMETA || !se) {
+    ensureTimeline()
+      .then(() => { if (state.selected === code && !$('sheet').hidden && seriesOf(code)) selectArea(code, true); })
+      .catch(() => {});
+    return `<div class="trend"><div class="t-head">人口走勢載入中…</div></div>`;
+  }
+  const ms = TLMETA.months, N = ms.length, i = se.i;
+  let lo = Infinity, hi = -Infinity;
+  for (let k = i; k < N; k++) if (se.P[k] != null) { lo = Math.min(lo, se.P[k]); hi = Math.max(hi, se.P[k]); }
+  const pad = (hi - lo) * 0.1 || Math.max(1, hi * 0.01);
+  lo -= pad; hi += pad;
+  const W = 300, H = 72, x = (k) => ((k / (N - 1)) * W).toFixed(1), y = (v) => (H - ((v - lo) / (hi - lo)) * H).toFixed(1);
+  let d = '';
+  for (let k = i; k < N; k++) if (se.P[k] != null) d += `${d ? 'L' : 'M'}${x(k)},${y(se.P[k])}`;
+  let b, m;
+  if (tl.on) { const f = curFrame(); m = f[0]; b = tlBase(se, f[1]); }
+  else { b = ms.indexOf(period().start); m = N - 1; }
+  b = Math.max(b, i);
+  const band = m > b ? `<rect class="t-band" x="${x(b)}" y="0" width="${(x(m) - x(b)).toFixed(1)}" height="${H}"/>` : '';
+  const mark = tl.on ? `<line class="t-mark" x1="${x(m)}" x2="${x(m)}" y1="0" y2="${H}"/>` : '';
+  return `<div class="trend"><div class="t-head">戶籍人口走勢（每月）・陰影為${tl.on ? '目前畫面' : '所選期間'}</div>
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${band}<path class="t-area" d="${d}L${x(N - 1)},${H}L${x(i)},${H}Z"/><path class="t-line" d="${d}"/>${mark}</svg>
+    <div class="t-foot"><span>${rocLabel(ms[i])} ${fmtInt(se.P[i])} 人</span><span>${rocLabel(ms[N - 1])} ${fmtInt(se.P[N - 1])} 人</span></div></div>`;
+}
+
+function selectArea(code, keepScroll = false) {
   tooltip.hidden = true;
   state.selected = code;
   drawHighlight();
@@ -418,10 +539,15 @@ function selectArea(code) {
   const p = period();
   const color = colorFn();
   const name = fullName(code, it?.f);
-  let html = `<h2>${esc(name)}</h2><div class="sub">${rocLabel(p.start)} → ${rocLabel(p.end)}（${esc(p.label)}）</div>`;
+  let sub = `${rocLabel(p.start)} → ${rocLabel(p.end)}（${esc(p.label)}）`;
+  if (tl.on) {
+    const se = seriesOf(code), [m, q] = curFrame(), b = se ? tlBase(se, q) : q;
+    sub = `${rocLabel(TLMETA.months[Math.max(b, 0)])} → ${rocLabel(TLMETA.months[m])}（${tl.mode === 'cum' ? '累計' : '當期'}）`;
+  }
+  let html = `<h2>${esc(name)}</h2><div class="sub">${sub}</div>${trendHtml(code)}`;
 
   if (!rec) {
-    html += `<p class="note">${state.county ? '此里在期間起點尚未設立（新設里），無法計算這段期間的增長。可改選較短的期間。' : '無資料。'}</p>`;
+    html += `<p class="note">${tl.on ? '此時這個里還沒設立，沒有資料。' : state.county ? '此里在期間起點尚未設立（新設里），無法計算這段期間的增長。可改選較短的期間。' : '無資料。'}</p>`;
   } else {
     const cur = metric();
     const kpi = (m) => `<div class="kpi${cur === m ? ' on' : ''}"><div class="k">${METRIC[m]}</div><div class="v"><i style="background:${cur === m ? color(val(rec, m)) : 'transparent'}"></i>${fmtVal(val(rec, m), m)}</div></div>`;
@@ -437,7 +563,7 @@ function selectArea(code) {
     const pool = unitPool();
     if (state.county) {
       const t = townOf(code);
-      const all = Object.entries(cache[state.county].data).map(([c, d]) => ({ code: c, rec: d.v[state.period], town: townOf(c) }));
+      const all = Object.keys(cache[state.county].data).map((c) => ({ code: c, rec: recOf(c), town: townOf(c) }));
       const r1 = rankOf(code, all);
       const r2 = rankOf(code, all.filter((x) => x.town === t));
       if (r1) rows.push([`${METRIC[metric()]} 縣市內排名`, `${r1[0]} / ${r1[1]}`]);
@@ -465,10 +591,10 @@ function selectArea(code) {
       html += `<p class="note">${esc(cname)}的村里圖尚未開放。</p>`;
     }
   }
-  openSheet(html);
+  openSheet(html, keepScroll);
 }
 
-function openList() {
+function openList(keepScroll = false) {
   const m = metric();
   const items = unitPool()
     .filter((x) => x.rec)
@@ -476,14 +602,14 @@ function openList() {
   const color = colorFn();
   const title = state.town ? `${townNameOf(state.town)}各里` : state.county ? `${META.counties[state.county].name}各里` : '全國鄉鎮市區';
   const html = `<h2>${esc(title)}排行</h2>
-    <div class="sub">${METRIC[metric()]}・${esc(period().label)}・共 ${items.length} 筆</div>
+    <div class="sub">${METRIC[metric()]}・${esc(tl.on ? frameLabel(curFrame()).join(' ') : period().label)}・共 ${items.length} 筆</div>
     <div class="list-tabs"><div class="seg" id="seg-sort">
       <button data-v="desc" aria-checked="${state.sort === 'desc'}">由高到低</button>
       <button data-v="asc" aria-checked="${state.sort === 'asc'}">由低到高</button></div></div>
     <ol class="rank">${items
       .map((x, i) => `<li data-code="${x.code}"><span class="no">${i + 1}</span><span class="sw" style="background:${color(val(x.rec, m))}"></span><span class="nm">${esc(x.name)}</span><span class="val">${fmtVal(val(x.rec, m), m)}</span></li>`)
       .join('')}</ol>`;
-  openSheet(html);
+  openSheet(html, keepScroll);
 }
 
 function openAbout() {
@@ -496,6 +622,8 @@ function openAbout() {
     <p>「人數」容易受區域大小影響，人口多的地方數字自然大；「比率」則能比較大小不同的區域。</p>
     <h3>色階基準</h3>
     <p>色階的上下限取該基準中各區域（人口 200 人以上）的第 5 與第 95 百分位數，再往外取整數（例如 352 人取成 400 人、12.5% 取成 15%），超過的區域顯示為最深色。「全國基準」（預設）用全國所有的里，各縣市、各鄉鎮市區的色階上下限都相同，顏色可以直接互相比較；「縣市基準」只用該縣市的里，比較容易看出縣市內部的差異；在鄉鎮市區頁面還可以選「鄉鎮基準」，只用該鄉鎮市區的里。</p>
+    <h3>播放歷年變化</h3>
+    <p>按「▶ 播放歷年變化」可以逐年或逐月播放。「累計」顯示從 107 年 1 月（新設的里從設立那個月）到該時間點累計增加多少；「當期」只顯示那一年或那個月的增減。整段播放使用同一組色階上下限，顏色可以前後比較。點選區域會顯示每月人口走勢圖。</p>
     <h3>資料</h3>
     <p>人口：<a href="https://www.ris.gov.tw/app/portal/346" target="_blank" rel="noopener">內政部戶政司</a> 戶籍人口統計開放資料（ODRP013 各村里現住人口數、ODRP011 各村里遷入遷出統計），每月自動更新，目前資料到 ${rocLabel(META.end)}。目前期間：${rocLabel(p.start)} → ${rocLabel(p.end)}。</p>
     <p>原始資料與處理程式都公開在 <a href="https://github.com/yyc1217/taiwan-population-heatmap/tree/main/data/raw" target="_blank" rel="noopener">GitHub</a>，可自由下載使用。</p>
@@ -509,6 +637,13 @@ function syncControls() {
     for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.v === state[key]));
   }
   $('sel-period').value = String(state.period);
+  $('wrap-period').hidden = tl.on;
+  $('btn-play').hidden = tl.on;
+  $('timeline').hidden = !tl.on;
+  $('frame-label').hidden = !tl.on;
+  for (const [id, key] of [['seg-tlmode', 'mode'], ['seg-tlstep', 'step'], ['seg-tlspeed', 'speed']]) {
+    for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.v === String(tl[key])));
+  }
   $('seg-base').hidden = !state.county;
   $('seg-base').querySelector('[data-v="town"]').hidden = !state.town;
   for (const b of $('seg-base').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.v === base()));
@@ -555,6 +690,7 @@ async function go() {
       const [geo, data] = await Promise.all([getJSON(`geo/village-${state.county}.json`), getJSON(`data/village/${state.county}.json`)]);
       cache[state.county] = { geo, data };
     }
+    if (tl.on) await ensureTimeline();
   } catch (e) {
     $('loading').textContent = `載入失敗：${e.message}`;
     return;
@@ -567,6 +703,88 @@ async function go() {
   transform = zoomIdentity;
   svg.call(zoomer.transform, zoomIdentity);
   draw();
+  if (tl.on) updateFrameUI();
+}
+
+// ---------- playback ----------
+// keep the info card above the playback controls and legend while playing
+function placeSheet() {
+  const h = tl.on ? $('timeline').offsetHeight + $('legend').offsetHeight : 0;
+  document.documentElement.style.setProperty('--sheet-bottom', `${h}px`);
+}
+
+function updateFrameUI() {
+  placeSheet();
+  if (!tl.on) return;
+  const frames = tlFrames();
+  const [main, sub] = frameLabel(curFrame());
+  $('frame-main').textContent = main;
+  $('frame-sub').textContent = sub;
+  $('tl-slider').max = String(frames.length - 1);
+  $('tl-slider').value = String(tl.frame);
+  $('tl-slider').setAttribute('aria-valuetext', `${main} ${sub}`);
+  $('tl-toggle').textContent = tl.playing ? '❚❚' : '▶';
+  $('tl-toggle').setAttribute('aria-label', tl.playing ? '暫停' : '播放');
+}
+
+// repaint fills only (no geometry) for a new frame
+function recolor() {
+  const color = colorFn();
+  const m = metric();
+  gAreas.selectAll('path.area').each(function (d) {
+    if (!d) return; // non-village land
+    const c = color(val(recOf(d.code), m));
+    this.setAttribute('fill', c ?? 'url(#nodata)');
+    this.classList.toggle('nodata', !c);
+  });
+  drawLegend(color);
+  updateFrameUI();
+  if (!$('sheet').hidden) {
+    if (state.selected) selectArea(state.selected, true);
+    else if ($('sheet-body').querySelector('.rank')) openList(true);
+  }
+}
+
+const frameMs = () => (tl.step === 'year' ? 1200 : 300) / tl.speed;
+function tlStop() {
+  tl.playing = false;
+  clearTimeout(tl.timer);
+  updateFrameUI();
+}
+function tlTick() {
+  if (!tl.playing) return;
+  if (tl.frame >= tlFrames().length - 1) return tlStop();
+  tl.frame++;
+  recolor();
+  tl.timer = setTimeout(tlTick, frameMs());
+}
+function tlPlay() {
+  if (tl.frame >= tlFrames().length - 1) tl.frame = 0;
+  tl.playing = true;
+  recolor();
+  tl.timer = setTimeout(tlTick, frameMs());
+}
+async function tlOpen() {
+  $('loading').hidden = false;
+  try {
+    await ensureTimeline();
+  } catch (e) {
+    $('loading').textContent = `載入失敗：${e.message}`;
+    return;
+  }
+  $('loading').hidden = true;
+  tl.on = true;
+  tl.frame = 0;
+  syncControls();
+  draw();
+  tlPlay();
+}
+function tlClose() {
+  tlStop();
+  tl.on = false;
+  $('frame-label').hidden = true;
+  placeSheet();
+  rerender();
 }
 
 function rerender() {
@@ -624,6 +842,33 @@ async function init() {
     try { localStorage.setItem('labels', state.labels ? '1' : '0'); } catch {}
     syncLabelsBtn();
     placeLabels();
+  });
+  $('btn-play').addEventListener('click', tlOpen);
+  $('tl-close').addEventListener('click', tlClose);
+  $('tl-toggle').addEventListener('click', () => (tl.playing ? tlStop() : tlPlay()));
+  $('tl-slider').addEventListener('input', (e) => {
+    tl.frame = +e.target.value; // read before tlStop(), which redraws the slider from tl.frame
+    tlStop();
+    recolor();
+  });
+  $('seg-tlmode').addEventListener('click', (e) => {
+    const v = e.target.closest('button')?.dataset.v;
+    if (v && v !== tl.mode) { tl.mode = v; syncControls(); recolor(); }
+  });
+  $('seg-tlstep').addEventListener('click', (e) => {
+    const v = e.target.closest('button')?.dataset.v;
+    if (!v || v === tl.step) return;
+    const month = curFrame()[0]; // stay at (about) the same point in time
+    tl.step = v;
+    const frames = tlFrames();
+    const j = frames.findIndex(([k]) => k >= month);
+    tl.frame = j < 0 ? frames.length - 1 : j;
+    syncControls();
+    recolor();
+  });
+  $('seg-tlspeed').addEventListener('click', (e) => {
+    const v = e.target.closest('button')?.dataset.v;
+    if (v) { tl.speed = +v; syncControls(); }
   });
   $('btn-list').addEventListener('click', () => { state.selected = null; drawHighlight(); openList(); });
   $('btn-about').addEventListener('click', openAbout);

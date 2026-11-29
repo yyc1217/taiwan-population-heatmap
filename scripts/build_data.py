@@ -26,7 +26,7 @@ MIN_POP = 200  # villages smaller than this are left out of the colour-scale per
 TOWN_ALIAS = {"64000051": "64000050", "64000052": "64000050", "64000121": "64000120", "64000122": "64000120"}
 ZH_KEYS = {
     "統計年月": "statistic_yyymm", "區域別代碼": "district_code", "區域別": "site_id", "村里名稱": "village",
-    "人口數_合計": "people_total", "人口數": "people_total",
+    "人口數_合計": "people_total", "人口數": "people_total", "總計": "people_total",
     "遷入人數_合計_男": "in_total_m", "遷入人數_合計_女": "in_total_f",
     "遷出人數_合計_男": "out_total_m", "遷出人數_合計_女": "out_total_f",
     "住址變更人數_入_男": "in_migrants_m", "住址變更人數_入_女": "in_migrants_f",

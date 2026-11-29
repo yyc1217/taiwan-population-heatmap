@@ -24,10 +24,11 @@
           <button data-v="n" role="radio">人數</button>
           <button data-v="r" role="radio">比率</button>
         </div>
-        <label class="select">
+        <label class="select" id="wrap-period">
           <span class="sr">期間</span>
           <select id="sel-period" aria-label="期間"></select>
         </label>
+        <button class="pill-play" id="btn-play" type="button">▶ 播放歷年變化</button>
         <label class="select" id="wrap-county">
           <span class="sr">縣市</span>
           <select id="sel-county" aria-label="前往縣市"></select>
@@ -53,8 +54,32 @@
           <button class="icon-btn" id="btn-list" aria-label="排行列表">☰</button>
           <button class="icon-btn" id="btn-labels" aria-label="顯示地名" aria-pressed="true" title="顯示／隱藏地名">名</button>
         </div>
+        <div class="frame-label" id="frame-label" hidden><b id="frame-main"></b><span id="frame-sub"></span></div>
         <div class="loading" id="loading">載入中…</div>
       </main>
+
+      <section class="timeline" id="timeline" aria-label="播放控制" hidden>
+        <div class="tl-row">
+          <button class="tl-play" id="tl-toggle" type="button" aria-label="播放">▶</button>
+          <input type="range" id="tl-slider" min="0" max="0" value="0" step="1" aria-label="時間" />
+          <button class="icon-btn tl-close" id="tl-close" type="button" aria-label="結束播放">×</button>
+        </div>
+        <div class="tl-row tl-opts">
+          <div class="seg" id="seg-tlmode" role="radiogroup" aria-label="顯示方式">
+            <button data-v="cum" role="radio">累計</button>
+            <button data-v="step" role="radio">當期</button>
+          </div>
+          <div class="seg" id="seg-tlstep" role="radiogroup" aria-label="播放單位">
+            <button data-v="year" role="radio">年</button>
+            <button data-v="month" role="radio">月</button>
+          </div>
+          <div class="seg" id="seg-tlspeed" role="radiogroup" aria-label="速度">
+            <button data-v="0.5" role="radio">0.5×</button>
+            <button data-v="1" role="radio">1×</button>
+            <button data-v="2" role="radio">2×</button>
+          </div>
+        </div>
+      </section>
 
       <footer class="legend" id="legend"></footer>
 
