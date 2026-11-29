@@ -84,7 +84,6 @@ let META, TOWNS;
 const cache = {};
 let transform = zoomIdentity;
 let currentFeatures = [];
-let pendingSelect = null; // village to open after navigating into its town
 
 // ---------- dom ----------
 const $ = (id) => document.getElementById(id);
@@ -295,10 +294,10 @@ function draw() {
         .on('click', (ev, d) => {
           ev.stopPropagation();
           // national map: a tap goes straight into that county's village map
-          // a tap drills down: national -> county, county -> town (opening the tapped village)
+          // a tap drills down: national -> county -> town; on a town map it opens the village card
           const cc = d.code.slice(0, 5);
           if (!state.county && META.villageCounties.includes(cc)) location.hash = `#${cc}`;
-          else if (state.county && !state.town) { pendingSelect = d.code; location.hash = `#${townOf(d.code)}`; }
+          else if (state.county && !state.town) location.hash = `#${townOf(d.code)}`;
           else selectArea(d.code);
         })
         .on('pointermove', (ev, d) => {
@@ -453,7 +452,7 @@ function selectArea(code) {
   }
 
   if (state.county && !state.town) {
-    html += `<button class="btn" data-go="${townOf(code)}" data-select="${code}">查看${esc(townNameOf(townOf(code)).slice(3))}各里 →</button>`;
+    html += `<button class="btn" data-go="${townOf(code)}">查看${esc(townNameOf(townOf(code)).slice(3))}各里 →</button>`;
   }
   if (!state.county) {
     const cc = code.slice(0, 5);
@@ -566,8 +565,6 @@ async function go() {
   transform = zoomIdentity;
   svg.call(zoomer.transform, zoomIdentity);
   draw();
-  if (pendingSelect && state.town && townOf(pendingSelect) === state.town) selectArea(pendingSelect);
-  pendingSelect = null;
 }
 
 function rerender() {
@@ -606,7 +603,7 @@ async function init() {
   $('sheet-close').addEventListener('click', closeSheet);
   $('sheet-body').addEventListener('click', (e) => {
     const goBtn = e.target.closest('[data-go]');
-    if (goBtn) { pendingSelect = goBtn.dataset.select ?? null; location.hash = `#${goBtn.dataset.go}`; return; }
+    if (goBtn) { location.hash = `#${goBtn.dataset.go}`; return; }
     const li = e.target.closest('li[data-code]');
     if (li) {
       selectArea(li.dataset.code);
