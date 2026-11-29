@@ -63,7 +63,8 @@ const RAMPS = {
 const state = {
   county: null, // null = national view, else county code e.g. "68000"
   town: null, // town code e.g. "68000020" when viewing one town's villages
-  extra: [], // town codes added for comparison (neighbouring towns, possibly in other counties)
+  layers: [], // comparison layers in the order added: each one [+] tap = a list of town codes
+  extra: [], // all compared towns (layers flattened)
   kind: 'p', // p: 人口, s: 社會
   unit: 'n', // n: 人數, r: 比率
   period: 0,
@@ -574,12 +575,15 @@ function dirOf([lon, lat]) {
   return ((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8;
 }
 const shortTown = (t) => (ccOf(t) === state.county ? TOWNS[t].n.slice(3) : TOWNS[t].n);
-// group key: a single town on town pages; county + direction on county pages
-function groupOf(t) {
-  if (state.town) return { key: t, label: shortTown(t), short: shortTown(t) };
-  const d = dirOf(nbInfo().cent[t]);
-  const cn = META.counties[ccOf(t)].name;
-  return { key: `${ccOf(t)}-${d}`, label: `${cn}・${DIRS[d]}`, short: `${cn.replace(/[市縣]$/, '')}・${DIRS[d]}` };
+const dirOfTown = (t) => dirOf(nbInfo().cent[t]);
+// the k-th layer (1-based) added in a direction
+function layerInfo() {
+  const count = {};
+  return state.layers.map((towns, i) => {
+    const d = dirOfTown(towns[0]);
+    count[d] = (count[d] ?? 0) + 1;
+    return { i, d, k: count[d], towns, label: `${DIRS[d]}方第${count[d]}層`, names: towns.map(shortTown).join('、') };
+  });
 }
 const villagesIn = (towns) => towns.reduce((n, t) => n + (TOWNS[t]?.k ?? 0), 0);
 
@@ -590,38 +594,43 @@ function buildCompareButtons() {
   if (!state.county || !cmpView || (tl.on && tl.playing)) return;
   const nb = nbInfo();
   const shown = shownTowns();
-  const addable = new Map(), removable = new Map();
+  const addable = new Map(); // direction -> towns bordering the shown area on that side
   for (const t of shown) for (const n of nb.adj[t] ?? []) {
     if (shown.has(n) || !TOWNS[n] || !META.villageCounties.includes(ccOf(n))) continue;
-    const g = groupOf(n);
-    if (!addable.has(g.key)) addable.set(g.key, { ...g, towns: [] });
-    if (!addable.get(g.key).towns.includes(n)) addable.get(g.key).towns.push(n);
-  }
-  for (const t of state.extra) {
-    const g = groupOf(t);
-    if (!removable.has(g.key)) removable.set(g.key, { ...g, towns: [] });
-    removable.get(g.key).towns.push(t);
+    const d = dirOfTown(n);
+    if (!addable.has(d)) addable.set(d, []);
+    if (!addable.get(d).includes(n)) addable.get(d).push(n);
   }
   const used = villagesIn([...shown]);
   const buttons = [];
-  for (const g of removable.values()) buttons.push({ kind: 'remove', g });
-  for (const g of addable.values()) buttons.push({ kind: 'add', g, over: used + villagesIn(g.towns) > MAX_VILLAGES });
+  for (const [d, towns] of addable) {
+    const desc = `${DIRS[d]}方（${towns.map(shortTown).join('、')}）`;
+    const over = used + villagesIn(towns) > MAX_VILLAGES;
+    buttons.push({
+      kind: 'add', dir: d, text: '+', k: 0,
+      title: over ? `${desc}：同時顯示的里太多，請先移除其他區域` : `加入比較：${desc}`,
+      over,
+      go: () => { pendingToast = `已加入：${desc}`; return [...state.layers, towns]; },
+    });
+  }
+  for (const L of layerInfo()) {
+    buttons.push({
+      kind: 'remove', dir: L.d, text: `−${L.k}`, k: L.k,
+      title: `移除比較：${L.label}（${L.names}）`,
+      go: () => { pendingToast = `已移除：${L.label}（${L.names}）`; return state.layers.filter((_, i) => i !== L.i); },
+    });
+  }
   for (const b of buttons) {
-    b.dir = dirOf(centreOf(b.g.towns));
-    const names = b.g.towns.map((t) => TOWNS[t].n.slice(3)).join('、'); // the group label already names the county
-    const desc = state.town ? b.g.label : `${b.g.label}（${names}）`;
     const el = document.createElement('button');
     el.type = 'button';
     el.className = `cmp-btn ${b.kind}`;
-    el.textContent = b.kind === 'add' ? '+' : '−';
-    el.title = `${b.kind === 'add' ? '加入比較' : '移除比較'}：${desc}`;
-    el.setAttribute('aria-label', el.title);
-    if (b.over) { el.disabled = true; el.title = `${desc}：同時顯示的里太多，請先移除其他區域`; }
+    el.textContent = b.text;
+    el.title = b.title;
+    el.setAttribute('aria-label', b.title);
+    el.disabled = !!b.over;
     el.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      const extra = b.kind === 'add' ? [...state.extra, ...b.g.towns] : state.extra.filter((t) => !b.g.towns.includes(t));
-      pendingToast = `${b.kind === 'add' ? '已加入' : '已移除'}：${desc}`;
-      location.hash = hashOf(state.town ?? state.county, extra);
+      location.hash = hashOf(state.town ?? state.county, b.go());
     });
     layer.appendChild(el);
     b.el = el;
@@ -634,8 +643,8 @@ const centreOf = (towns) => {
   return [cs.reduce((s, c) => s + c[0], 0) / cs.length, cs.reduce((s, c) => s + c[1], 0) / cs.length];
 };
 
-// fixed compass slots around the map edge (independent of zoom); several buttons in one
-// direction line up along that edge, removals first
+// fixed compass slots around the map edge (independent of zoom): each direction has its + and,
+// next to it along the edge, the layers added on that side in order (−1, −2, …)
 function placeCompareButtons() {
   if (!cmpView?.buttons?.length) return;
   const [w, h] = size();
@@ -645,6 +654,7 @@ function placeCompareButtons() {
   const slot = [[R, CY, 0, 1], [R, T, -1, 0], [CX, T, 1, 0], [L, T, 1, 0], [L, CY, 0, 1], [L, B, 1, 0], [CX, B, 1, 0], [R, B, -1, 0]];
   const bySlot = {};
   for (const b of cmpView.buttons) (bySlot[b.dir] ??= []).push(b);
+  for (const list of Object.values(bySlot)) list.sort((a, b) => a.k - b.k); // +, then −1, −2, …
   for (const [d, list] of Object.entries(bySlot)) {
     const [x0, y0, dx, dy] = slot[d];
     const centred = d % 2 === 0; // mid-edge slots spread both ways, corners step inward
@@ -656,7 +666,7 @@ function placeCompareButtons() {
   }
 }
 
-const hashOf = (primary, extra) => `#${[primary, ...extra].join('+')}`;
+const hashOf = (primary, layers) => `#${[primary, ...layers.map((l) => l.join('.'))].join('+')}`;
 
 // summed records for the comparison table: whole primary county, added groups, or towns
 function aggRec(towns, isCounty) {
@@ -681,13 +691,7 @@ function openCompare(keepScroll = false) {
   if (state.town) for (const t of [state.town, ...state.extra]) units.push({ name: shortTown(t), rec: aggRec([t]) });
   else {
     units.push({ name: META.counties[state.county].name, rec: aggRec(null, state.county) });
-    const groups = new Map();
-    for (const t of state.extra) {
-      const g = groupOf(t);
-      if (!groups.has(g.key)) groups.set(g.key, { name: g.label, towns: [] });
-      groups.get(g.key).towns.push(t);
-    }
-    for (const g of groups.values()) units.push({ name: g.name, detail: g.towns.map((t) => TOWNS[t].n.slice(3)).join('、'), rec: aggRec(g.towns) });
+    for (const L of layerInfo()) units.push({ name: L.label, detail: L.names, rec: aggRec(L.towns) });
   }
   const m = metric();
   units.sort((a, b) => (val(b.rec, m) ?? -Infinity) - (val(a.rec, m) ?? -Infinity));
@@ -696,7 +700,7 @@ function openCompare(keepScroll = false) {
   openSheet(`<h2>比較表</h2><div class="sub">${esc(when)}・依${METRIC[m]}排序</div>
     <div class="cmp-table"><table><thead><tr><th>區域</th>${cols.map(([h, , k]) => `<th${k === m ? ' class="on"' : ''}>${h}</th>`).join('')}</tr></thead>
     <tbody>${units.map((u) => `<tr><th>${esc(u.name)}${u.detail ? `<small>${esc(u.detail)}</small>` : ''}</th>${cols.map(([, f, k]) => `<td${k === m ? ' class="on"' : ''}>${u.rec ? f(u.rec) : '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-    <p class="note">${state.town ? '各鄉鎮市區的合計。' : '縣市為全縣合計；加入的鄰近區域依方位分組，為該組各區合計。'}數字由各鄉鎮市區資料加總，與地圖色階無關。</p>`, keepScroll);
+    <p class="note">${state.town ? '各鄉鎮市區的合計。' : '縣市為全縣合計；加入的鄰近區域每一層為該層各區合計。'}數字由各鄉鎮市區資料加總，與地圖色階無關。</p>`, keepScroll);
 }
 
 // ---------- sheet ----------
@@ -854,7 +858,7 @@ function openAbout() {
     <h3>播放歷年變化</h3>
     <p>按「▶ 播放歷年變化」可以逐年或逐月播放。「累計」顯示從 107 年 1 月（新設的里從設立那個月）到該時間點累計增加多少；「當期」只顯示那一年或那個月的增減。整段播放使用同一組色階上下限，顏色可以前後比較。點選區域會顯示每月人口走勢圖。</p>
     <h3>與鄰近地區比較</h3>
-    <p>在縣市或鄉鎮市區頁面，地圖四周固定位置的「＋」按鈕（依方位排列）可以把該方向接壤的地區加進畫面一起比較，「－」則移除；點按後畫面上方會顯示加入或移除了哪些地區。縣市頁面依方位（北、東北、東……八個方向）分組，只加入該方向接壤的鄉鎮市區；鄉鎮市區頁面則一次加入一個相鄰的鄉鎮市區，也可以跨縣市。比較時可以改用「比較範圍基準」，並用「比較表」看各地區的合計。同時顯示的里最多約 2,500 個。</p>
+    <p>在縣市或鄉鎮市區頁面，地圖四周八個方位各有一個「＋」，每按一次就把那個方向接壤的地區再加一層進來（可跨縣市）。加入的每一層會在「＋」旁依順序顯示為「－1」「－2」…，按哪一個就移除哪一層。點按後畫面會提示加入或移除了哪些地區。比較時可以改用「比較範圍基準」，並用「比較表」看各地區的合計。同時顯示的里最多約 2,500 個。</p>
     <h3>資料</h3>
     <p>人口：<a href="https://www.ris.gov.tw/app/portal/346" target="_blank" rel="noopener">內政部戶政司</a> 戶籍人口統計開放資料（ODRP013 各村里現住人口數、ODRP011 各村里遷入遷出統計），每月自動更新，目前資料到 ${rocLabel(META.end)}。目前期間：${rocLabel(p.start)} → ${rocLabel(p.end)}。</p>
     <p>原始資料與處理程式都公開在 <a href="https://github.com/yyc1217/taiwan-population-heatmap/tree/main/data/raw" target="_blank" rel="noopener">GitHub</a>，可自由下載使用。</p>
@@ -899,8 +903,11 @@ function syncControls() {
     c.innerHTML = `<a href="#">全國</a><span class="sep">›</span><a href="#${state.county}">${esc(cname)}</a><span class="sep">›</span><span class="cur">${esc(townNameOf(state.town).slice(3))}</span>`;
   }
   if (comparing()) {
-    const labels = [...new Set(state.extra.map((t) => groupOf(t).label))];
-    c.innerHTML += `<span class="plus" title="${esc(labels.join('、'))}">＋${esc(labels.join('、'))}</span>`;
+    const n = {};
+    for (const L of layerInfo()) n[L.d] = L.k;
+    const txt = Object.entries(n).map(([d, k]) => `${DIRS[d]}${k > 1 ? `×${k}` : ''}`).join('、');
+    const full = layerInfo().map((L) => `${L.label}：${L.names}`).join('\n');
+    c.innerHTML += `<span class="plus" title="${esc(full)}">＋${esc(txt)}</span>`;
   }
   const where = state.town ? `${townNameOf(state.town)}各里` : state.county ? `${cname}各里` : '全國鄉鎮市區';
   svg.attr('aria-label', `${where}${METRIC[metric()]}熱圖，${period().label}`);
@@ -909,19 +916,20 @@ function syncControls() {
 // The hash holds only the place being viewed: #68000 (county) or #68000020 (town), followed by any
 // towns added for comparison (#68000020+68000030); filters stay in page state.
 function writeHash() {
-  const h = state.county ? hashOf(state.town ?? state.county, state.extra) : '';
+  const h = state.county ? hashOf(state.town ?? state.county, state.layers) : '';
   if (location.hash !== h) history.replaceState(null, '', h || location.pathname + location.search);
 }
 
 function readHash() {
-  const [code, ...extra] = decodeURIComponent(location.hash.replace(/^#/, '')).split('+');
+  const [code, ...layers] = decodeURIComponent(location.hash.replace(/^#/, '')).split('+');
   const cc = code.slice(0, 5);
   state.county = META.villageCounties.includes(cc) ? cc : null;
   state.town = state.county && code.length === 8 && TOWNS[code] ? code : null;
   const own = (t) => (state.town ? t === state.town : t.startsWith(state.county));
-  state.extra = state.county
-    ? [...new Set(extra)].filter((t) => t.length === 8 && TOWNS[t] && META.villageCounties.includes(ccOf(t)) && !own(t))
-    : [];
+  const seen = new Set();
+  const ok = (t) => t.length === 8 && TOWNS[t] && META.villageCounties.includes(ccOf(t)) && !own(t) && !seen.has(t) && seen.add(t);
+  state.layers = state.county ? layers.map((l) => l.split('.').filter(ok)).filter((l) => l.length) : [];
+  state.extra = state.layers.flat();
 }
 
 async function go() {
