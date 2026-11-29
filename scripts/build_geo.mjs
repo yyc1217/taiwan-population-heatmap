@@ -11,8 +11,8 @@ const pd = path.join(root, 'node_modules', 'pdmaptw');
 const out = path.join(root, 'public', 'geo');
 fs.mkdirSync(out, { recursive: true });
 
-// Counties that get a village-level map. Start with 桃園市 only.
-const COUNTIES = ['桃園市'];
+// Every county that pdmaptw ships a village file for.
+const COUNTIES = fs.readdirSync(path.join(pd, 'county')).filter((f) => f.endsWith('.village.map.js')).map((f) => f.replace('.village.map.js', ''));
 
 function readMapJs(file) {
   // map files are `(function(d){pdmaptw.register(type,d);})({topo:<JSON>,meta:<JSON>});`

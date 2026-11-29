@@ -108,6 +108,7 @@ button, select { font: inherit; color: inherit; }
 }
 .seg button[aria-checked="true"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
 .select { flex: none; display: inline-flex; }
+.select[hidden] { display: none; }
 .select select {
   appearance: none;
   border: 0; border-radius: 999px;
@@ -121,7 +122,7 @@ button, select { font: inherit; color: inherit; }
 #map .area { stroke: var(--stroke); stroke-width: 0.4; vector-effect: non-scaling-stroke; cursor: pointer; }
 #map .nd-bg { fill: var(--surface); }
 #map .nd-ln { stroke: var(--nodata); stroke-width: 3; }
-#map .area.off { cursor: default; }
+#map .area.off { fill: var(--surface-2); stroke: var(--line); cursor: default; pointer-events: none; }
 #map .outline { fill: none; stroke: var(--stroke-strong); stroke-opacity: 0.55; stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
 #map .hl { fill: none; stroke: var(--stroke-strong); stroke-width: 2.5; vector-effect: non-scaling-stroke; pointer-events: none; }
 #map .label { font-size: 12px; fill: var(--text); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; text-anchor: middle; pointer-events: none; font-weight: 600; }

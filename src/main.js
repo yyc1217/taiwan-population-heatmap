@@ -1,7 +1,7 @@
 import './style.css';
 import { select } from 'd3-selection';
 import { zoom as d3zoom, zoomIdentity } from 'd3-zoom';
-import { geoMercator, geoPath } from 'd3-geo';
+import { geoArea, geoCentroid, geoMercator, geoPath } from 'd3-geo';
 import { interpolateLab, piecewise } from 'd3-interpolate';
 import { feature, mesh } from 'topojson-client';
 
@@ -15,6 +15,39 @@ const val = (rec, m) => (rec == null ? null : m === 'n' ? rec[1] - rec[0] - rec[
 const INSETS = { '09007': '連江縣', '09020': '金門縣' };
 const IN_MAIN = new Set(['09020060']); // 烏坵鄉 sits far from Kinmen; draw it in place on the main map
 const inInset = (code) => !IN_MAIN.has(code) && INSETS[code.slice(0, 5)];
+// Far-off towns drawn in an inset box on a county map
+const COUNTY_INSETS = { '09020': { town: '09020060', label: '烏坵鄉' } };
+const isVillageCode = (code) => /^\d+$/.test(code);
+
+// the largest polygon of a (Multi)Polygon feature, for label placement
+function mainPart(f) {
+  if (f.geometry?.type !== 'MultiPolygon') return f;
+  let best = null, area = -1;
+  for (const coords of f.geometry.coordinates) {
+    const g = { type: 'Feature', geometry: { type: 'Polygon', coordinates: coords } };
+    const a = geoArea(g);
+    if (a > area) { area = a; best = g; }
+  }
+  return best;
+}
+
+// polygons to fit the view to: village polygons within 1.5° of the county's median centre,
+// so a remote islet (釣魚臺 in 頭城鎮大溪里) does not shrink the whole county
+function fitShape(features) {
+  const polys = [];
+  for (const f of features) {
+    if (!isVillageCode(f.properties.code) || !f.geometry) continue;
+    const parts = f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates : f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : [];
+    for (const c of parts) {
+      const g = { type: 'Feature', geometry: { type: 'Polygon', coordinates: c } };
+      polys.push({ g, c: geoCentroid(g) });
+    }
+  }
+  const med = (i) => polys.map((p) => p.c[i]).sort((a, b) => a - b)[polys.length >> 1];
+  const [mx, my] = [med(0), med(1)];
+  return { type: 'FeatureCollection', features: polys.filter((p) => Math.hypot(p.c[0] - mx, p.c[1] - my) < 1.5).map((p) => p.g) };
+}
+
 // Taiwan main island + Penghu + Green Island / Orchid Island
 const MAIN_EXTENT = { type: 'MultiPoint', coordinates: [[119.3, 21.88], [122.05, 25.32]] };
 
@@ -179,17 +212,30 @@ function draw() {
     // county labels at the centroid of their largest town group (main island only)
     const counties = feature(topo, topo.objects.county).features.filter((f) => !INSETS[f.properties.code]);
     const pth = geoPath(pMain);
-    labels = counties.map((f) => ({ text: f.properties.name.replace(/[市縣]$/, ''), xy: pth.centroid(f), minK: 1.8 }));
+    labels = counties.map((f) => ({ text: f.properties.name.replace(/[市縣]$/, ''), xy: pth.centroid(mainPart(f)), area: pth.area(f), minK: 1.8 }));
   } else {
     const { topo } = cache[state.county].geo;
     const vills = feature(topo, topo.objects.pdmaptw).features;
-    const towns = feature(topo, topo.objects.town);
+    const towns = feature(topo, topo.objects.town).features;
+    const inset = COUNTY_INSETS[state.county];
+    const inInsetTown = (code) => inset && code.startsWith(inset.town);
+    const mainV = vills.filter((f) => !inInsetTown(f.properties.code));
     const pad = 16;
-    const proj = geoMercator().fitExtent([[pad, pad], [w - pad, h - pad]], towns);
+    const proj = geoMercator().fitExtent([[pad, pad], [w - pad, h - pad]], fitShape(mainV));
     const path = geoPath(proj);
-    groups = [{ features: vills, path }];
-    outlines.push({ geom: mesh(topo, topo.objects.town), path });
-    labels = towns.features.map((f) => ({ text: f.properties.name.replace(/^.{3}/, ''), xy: path.centroid(f), minK: 0 }));
+    groups = [{ features: mainV, path }];
+    const mainTowns = towns.filter((f) => !inInsetTown(f.properties.code));
+    outlines.push({ geom: mesh(topo, topo.objects.town, (a, b) => a !== b || !inInsetTown(a.properties.code)), path });
+    labels = mainTowns.map((f) => ({ text: f.properties.name.replace(/^.{3}/, ''), xy: path.centroid(mainPart(f)), area: path.area(f), minK: 0 }));
+    if (inset) {
+      const fs = vills.filter((f) => inInsetTown(f.properties.code));
+      const bw = Math.min(w * 0.3, 140), bh = Math.min(h * 0.16, 100);
+      const box = [[pad, pad], [pad + bw, pad + bh]];
+      const p = geoMercator().fitExtent([[box[0][0] + 8, box[0][1] + 8], [box[1][0] - 8, box[1][1] - 18]], { type: 'FeatureCollection', features: fs });
+      groups.push({ features: fs, path: geoPath(p) });
+      gInsetFrames.append('rect').attr('class', 'inset-frame').attr('x', box[0][0]).attr('y', box[0][1]).attr('width', bw).attr('height', bh).attr('rx', 6);
+      gInsetFrames.append('text').attr('class', 'label').attr('x', box[0][0] + bw / 2).attr('y', box[1][1] - 5).style('font-size', '11px').text(inset.label);
+    }
   }
 
   currentFeatures = [];
@@ -199,11 +245,15 @@ function draw() {
       const rec = recOf(code);
       const v = val(rec, metric());
       const c = color(v);
-      const off = !state.county && false;
+      // codes with letters (…S01 islets, …P01 ports, …R01 rivers) are land outside any village
+      if (!/^\d+$/.test(code)) {
+        gAreas.append('path').attr('d', g.path(f)).attr('class', 'area off');
+        continue;
+      }
       gAreas
         .append('path')
         .attr('d', g.path(f))
-        .attr('class', `area${c ? '' : ' nodata'}${off ? ' off' : ''}`)
+        .attr('class', `area${c ? '' : ' nodata'}`)
         .attr('fill', c ?? 'url(#nodata)')
         .datum({ code, f, path: g.path })
         .on('click', (ev, d) => {
@@ -231,12 +281,21 @@ function draw() {
   drawLegend(color);
 }
 
+// place labels at the zoomed position; where two collide, keep the larger area's label
 function placeLabels() {
-  gLabels
-    .selectAll('text')
-    .attr('x', (d) => transform.applyX(d.xy[0]))
-    .attr('y', (d) => transform.applyY(d.xy[1]) + 4)
-    .attr('display', (d) => (transform.k >= d.minK ? null : 'none'));
+  const placed = [];
+  const nodes = gLabels.selectAll('text').nodes().map((n) => ({ n, d: select(n).datum() }));
+  nodes.sort((a, b) => (b.d.area ?? 0) - (a.d.area ?? 0));
+  for (const { n, d } of nodes) {
+    const x = transform.applyX(d.xy[0]);
+    const y = transform.applyY(d.xy[1]) + 4;
+    const hw = d.text.length * 6.5 + 2, hh = 8;
+    const box = [x - hw, y - hh - 4, x + hw, y + hh - 4];
+    const hit = placed.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]);
+    const show = transform.k >= d.minK && !hit;
+    if (show) placed.push(box);
+    select(n).attr('x', x).attr('y', y).attr('display', show ? null : 'none');
+  }
 }
 
 function drawHighlight() {
@@ -355,7 +414,7 @@ function selectArea(code) {
     if (META.villageCounties.includes(cc)) {
       html += `<button class="btn" data-go="${cc}">查看${esc(cname)}各里 →</button>`;
     } else {
-      html += `<p class="note">${esc(cname)}的村里圖尚未開放，目前先提供桃園市。</p>`;
+      html += `<p class="note">${esc(cname)}的村里圖尚未開放。</p>`;
     }
   }
   openSheet(html);
@@ -402,6 +461,8 @@ function syncControls() {
   }
   $('sel-period').value = String(state.period);
   $('seg-base').hidden = !state.county;
+  $('wrap-county').hidden = !!state.county;
+  $('sel-county').value = '';
   const c = $('crumbs');
   if (!state.county) {
     c.innerHTML = `<span class="cur">台灣人口熱圖</span>`;
@@ -468,6 +529,11 @@ async function init() {
     const v = e.target.closest('button')?.dataset.v;
     if (v && v !== state.base) { state.base = v; rerender(); }
   });
+  // county picker: north to south, roughly as people list them
+  const ORDER = ['63000', '65000', '10017', '68000', '10004', '10018', '10005', '66000', '10007', '10008', '10009', '10010', '10020', '67000', '64000', '10013', '10002', '10015', '10014', '10016', '09020', '09007'];
+  const ccs = [...ORDER.filter((c) => META.villageCounties.includes(c)), ...META.villageCounties.filter((c) => !ORDER.includes(c))];
+  $('sel-county').innerHTML = `<option value="">選擇縣市…</option>${ccs.map((c) => `<option value="${c}">${esc(META.counties[c].name)}</option>`).join('')}`;
+  $('sel-county').addEventListener('change', (e) => { if (e.target.value) location.hash = `#${e.target.value}`; });
   $('sel-period').addEventListener('change', (e) => { state.period = +e.target.value; rerender(); });
   $('sheet-close').addEventListener('click', closeSheet);
   $('sheet-body').addEventListener('click', (e) => {

@@ -19,7 +19,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 RAW = os.path.join(ROOT, "data", "raw")
 OUT = os.path.join(ROOT, "public", "data")
 FIRST = "10701"  # first month the coded village datasets exist
-COUNTIES = ["68000"]  # counties with a village-level map (桃園市)
+COUNTIES = None  # counties with a village-level map; None = every county in the data
 MIN_POP = 200  # villages smaller than this are left out of the colour-scale percentiles
 # Towns served by two household registration offices are split in the RIS data; merge them
 # back into the official town code used by the boundary maps.
@@ -71,6 +71,7 @@ def roc_label(ym):
 
 def main():
     # end month: latest cached population file, or override with argv[1] (e.g. for testing)
+    global COUNTIES
     end = sys.argv[1] if len(sys.argv) > 1 else max(f[:5] for f in os.listdir(os.path.join(RAW, "ODRP013")))
     periods = [
         {"id": "1y", "label": "近 1 年", "start": ym_add(end, -12)},
@@ -139,6 +140,8 @@ def main():
         units["town"][TOWN_ALIAS.get(c[:8], c[:8])].append(c)
         units["county"][c[:5]].append(c)
 
+    if COUNTIES is None:
+        COUNTIES = sorted(units["county"])
     result = {lvl: {p["id"]: stats_for(u, p["start"]) for p in periods} for lvl, u in units.items()}
 
     def pct(vals, q):
