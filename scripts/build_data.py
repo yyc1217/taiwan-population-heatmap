@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""Turn cached RIS JSON (data/raw) into compact files for the site (public/data).
+
+Per village and period (start month s -> end month e):
+  pop_s, pop_e        戶籍人口 at s and e                         (ODRP013)
+  social              Σ_{s<m<=e} 遷入 − 遷出 (跨區 + 區內)          (ODRP011)
+  adj                 Σ 村里調整 增 − 減 (boundary changes)        (ODRP011)
+  natural             (pop_e − pop_s) − social − adj  = 出生 − 死亡 (+ 少量其他登記)
+  growth  = (pop_e − pop_s − adj) / pop_s   人口增長率, net of boundary changes
+  srate   = social / pop_s                  社會增加率
+
+Identity checked on 桃園市 114/09->114/10: Δpop = births − deaths + (in_total − out_total)
++ (in_migrants − out_migrants) + (vlg_chg_add − vlg_chg_dec) holds for every village.
+"""
+import json, os, sys
+from collections import defaultdict
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+RAW = os.path.join(ROOT, "data", "raw")
+OUT = os.path.join(ROOT, "public", "data")
+FIRST = "10701"  # first month the coded village datasets exist
+COUNTIES = ["68000"]  # counties with a village-level map (桃園市)
+MIN_POP = 200  # villages smaller than this are left out of the colour-scale percentiles
+# Towns served by two household registration offices are split in the RIS data; merge them
+# back into the official town code used by the boundary maps.
+TOWN_ALIAS = {"64000051": "64000050", "64000052": "64000050", "64000121": "64000120", "64000122": "64000120"}
+TOWN_NAME = {"64000050": "高雄市三民區", "64000120": "高雄市鳳山區"}
+
+
+def ym_add(ym, k):
+    y, m = int(ym[:-2]), int(ym[-2:]) - 1 + k
+    return f"{y + m // 12:03d}{m % 12 + 1:02d}"
+
+
+def months_between(s, e):  # (s, e]
+    out, m = [], ym_add(s, 1)
+    while m <= e:
+        out.append(m)
+        m = ym_add(m, 1)
+    return out
+
+
+def load(ds, ym):
+    p = os.path.join(RAW, ds, f"{ym}.json")
+    if not os.path.exists(p):
+        sys.exit(f"missing {p} — run: python3 scripts/fetch_ris.py {ds} {ym}")
+    with open(p, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def num(r, k):
+    return int(r[k + "_m"]) + int(r[k + "_f"])
+
+
+def roc_label(ym):
+    return f"{int(ym[:-2])}年{int(ym[-2:])}月"
+
+
+def main():
+    # end month: latest cached population file, or override with argv[1] (e.g. for testing)
+    end = sys.argv[1] if len(sys.argv) > 1 else max(f[:5] for f in os.listdir(os.path.join(RAW, "ODRP013")))
+    periods = [
+        {"id": "1y", "label": "近 1 年", "start": ym_add(end, -12)},
+        {"id": "3y", "label": "近 3 年", "start": ym_add(end, -36)},
+        {"id": "5y", "label": "近 5 年", "start": ym_add(end, -60)},
+        {"id": "all", "label": f"{roc_label(FIRST)}起", "start": FIRST},
+    ]
+    periods = [p for p in periods if p["start"] >= FIRST and (p["id"] == "all" or p["start"] > FIRST)]
+    for p in periods:
+        p["end"] = end
+
+    pops = {}
+    names = {}
+    for ym in {p["start"] for p in periods} | {end}:
+        pops[ym] = {}
+        for r in load("ODRP013", ym):
+            pops[ym][r["district_code"]] = int(r["people_total"])
+            names.setdefault(r["district_code"], (r["site_id"], r["village"]))
+    # latest names win
+    for r in load("ODRP013", end):
+        names[r["district_code"]] = (r["site_id"], r["village"])
+
+    # cumulative monthly flows from FIRST, so any period is a difference of two prefix sums
+    months = months_between(FIRST, end)
+    cum_social = {FIRST: defaultdict(int)}
+    cum_adj = {FIRST: defaultdict(int)}
+    prev = FIRST
+    for ym in months:
+        cs, ca = defaultdict(int, cum_social[prev]), defaultdict(int, cum_adj[prev])
+        for r in load("ODRP011", ym):
+            c = r["district_code"]
+            cs[c] += num(r, "in_total") - num(r, "out_total") + num(r, "in_migrants") - num(r, "out_migrants")
+            ca[c] += num(r, "vlg_chg_add") - num(r, "vlg_chg_dec")
+        cum_social[ym], cum_adj[ym] = cs, ca
+        prev = ym
+
+    def stats_for(codes_by_unit, s):
+        """codes_by_unit: unit -> list of village codes. Returns unit -> record."""
+        pe_, ps_ = pops[end], pops[s]
+        res = {}
+        for unit, codes in codes_by_unit.items():
+            pop_e = sum(pe_.get(c, 0) for c in codes)
+            pop_s = sum(ps_.get(c, 0) for c in codes)
+            social = sum(cum_social[end].get(c, 0) - cum_social[s].get(c, 0) for c in codes)
+            adj = sum(cum_adj[end].get(c, 0) - cum_adj[s].get(c, 0) for c in codes)
+            if pop_s <= 0:
+                res[unit] = None  # village did not exist at the start of the period
+                continue
+            natural = pop_e - pop_s - social - adj
+            res[unit] = {
+                "ps": pop_s, "pe": pop_e, "soc": social, "nat": natural, "adj": adj,
+                "g": round((pop_e - pop_s - adj) / pop_s, 6),
+                "s": round(social / pop_s, 6),
+            }
+        return res
+
+    vill_codes = sorted(pops[end])
+    units = {
+        "village": {c: [c] for c in vill_codes},
+        "town": defaultdict(list),
+        "county": defaultdict(list),
+    }
+    # include villages that existed only at a period start, so merged-away villages count in their town
+    all_codes = set().union(*[set(v) for v in pops.values()])
+    for c in all_codes:
+        units["town"][TOWN_ALIAS.get(c[:8], c[:8])].append(c)
+        units["county"][c[:5]].append(c)
+
+    result = {lvl: {p["id"]: stats_for(u, p["start"]) for p in periods} for lvl, u in units.items()}
+
+    def pct(vals, q):
+        vals = sorted(vals)
+        if not vals:
+            return 0
+        i = (len(vals) - 1) * q
+        lo = int(i)
+        hi = min(lo + 1, len(vals) - 1)
+        return round(vals[lo] + (vals[hi] - vals[lo]) * (i - lo), 6)
+
+    def scale(recs):
+        out = {}
+        for key in ("g", "s"):
+            v = [r[key] for r in recs if r and r["ps"] >= MIN_POP]
+            out[key] = {"lo": pct(v, 0.05), "hi": pct(v, 0.95), "n": len(v)}
+        return out
+
+    scales = {"town": {}, "village": {"national": {}}}
+    for p in periods:
+        pid = p["id"]
+        scales["town"][pid] = scale(result["town"][pid].values())
+        scales["village"]["national"][pid] = scale(result["village"][pid].values())
+        for cc in COUNTIES:
+            scales["village"].setdefault(cc, {})[pid] = scale(
+                [r for c, r in result["village"][pid].items() if c.startswith(cc)]
+            )
+
+    def town_name(code):
+        if code in TOWN_NAME:
+            return TOWN_NAME[code]
+        for c in units["town"][code]:
+            if c in names:
+                return names[c][0]
+        return code
+
+    def county_name(code):
+        n = town_name(next(t for t in units["town"] if t.startswith(code)))
+        return n[:3]
+
+    def pack(rec):
+        return None if rec is None else [rec["ps"], rec["pe"], rec["nat"], rec["soc"], rec["adj"], rec["g"], rec["s"]]
+
+    os.makedirs(os.path.join(OUT, "village"), exist_ok=True)
+    meta = {
+        "end": end,
+        "endLabel": roc_label(end),
+        "periods": periods,
+        "fields": ["期初人口", "期末人口", "自然增加", "社會增加", "村里調整", "增長率", "社會增加率"],
+        "scales": scales,
+        "villageCounties": COUNTIES,
+        "counties": {
+            cc: {"name": county_name(cc), "v": [pack(result["county"][p["id"]][cc]) for p in periods]}
+            for cc in sorted(units["county"])
+        },
+        "source": "內政部戶政司 戶籍人口統計（ODRP011、ODRP013）",
+    }
+    with open(os.path.join(OUT, "meta.json"), "w", encoding="utf-8") as f:
+        json.dump(meta, f, ensure_ascii=False, separators=(",", ":"))
+
+    towns = {
+        t: {"n": town_name(t), "v": [pack(result["town"][p["id"]][t]) for p in periods]}
+        for t in sorted(units["town"])
+    }
+    with open(os.path.join(OUT, "towns.json"), "w", encoding="utf-8") as f:
+        json.dump(towns, f, ensure_ascii=False, separators=(",", ":"))
+
+    for cc in COUNTIES:
+        vill = {
+            c: {"n": names[c][1], "t": c[:8], "v": [pack(result["village"][p["id"]].get(c)) for p in periods]}
+            for c in vill_codes
+            if c.startswith(cc)
+        }
+        with open(os.path.join(OUT, "village", f"{cc}.json"), "w", encoding="utf-8") as f:
+            json.dump(vill, f, ensure_ascii=False, separators=(",", ":"))
+    print("end", end, "towns", len(towns), "villages", len(vill_codes))
+    for k, v in scales["town"].items():
+        print("town", k, v)
+    for k, v in scales["village"]["68000"].items():
+        print("ty village", k, v)
+
+
+if __name__ == "__main__":
+    main()

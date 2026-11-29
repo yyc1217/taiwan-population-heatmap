@@ -1,0 +1,482 @@
+import './style.css';
+import { select } from 'd3-selection';
+import { zoom as d3zoom, zoomIdentity } from 'd3-zoom';
+import { geoMercator, geoPath } from 'd3-geo';
+import { interpolateLab, piecewise } from 'd3-interpolate';
+import { feature, mesh } from 'topojson-client';
+
+// ---------- constants ----------
+const F = { ps: 0, pe: 1, nat: 2, soc: 3, adj: 4, g: 5, s: 6 };
+const METRIC = { g: '人口增長率', s: '社會增加率' };
+const INSETS = { '09007': '連江縣', '09020': '金門縣' };
+const IN_MAIN = new Set(['09020060']); // 烏坵鄉 sits far from Kinmen; draw it in place on the main map
+const inInset = (code) => !IN_MAIN.has(code) && INSETS[code.slice(0, 5)];
+// Taiwan main island + Penghu + Green Island / Orchid Island
+const MAIN_EXTENT = { type: 'MultiPoint', coordinates: [[119.3, 21.88], [122.05, 25.32]] };
+
+// Diverging blue <-> red, neutral gray midpoint; equal steps per arm.
+// Light: extremes dark, near-zero recedes to the light surface. Dark: the reverse.
+const RAMPS = {
+  light: {
+    cold: ['#0e3d7e', '#1b64be', '#338ced', '#84b9f3', '#cce3fd'],
+    mid: '#efefef',
+    hot: ['#fdd5cf', '#f59a8a', '#e5574a', '#c0302a', '#7f1d1d'],
+  },
+  dark: {
+    cold: ['#b6d5f8', '#6aabf1', '#2f7fdc', '#1d55a0', '#1a3559'],
+    mid: '#383838',
+    hot: ['#5e2622', '#9c2f27', '#df4b3e', '#f2826f', '#fbc2b8'],
+  },
+};
+
+// ---------- state ----------
+const state = {
+  county: null, // null = national view, else county code e.g. "68000"
+  metric: 'g',
+  period: 0,
+  base: 'county',
+  selected: null,
+  sort: 'desc',
+};
+let META, TOWNS;
+const cache = {};
+let transform = zoomIdentity;
+let currentFeatures = [];
+
+// ---------- dom ----------
+const $ = (id) => document.getElementById(id);
+const svg = select('#map');
+// hatch pattern for "no data", so it never reads as a near-zero gray
+svg.append('defs').html(`<pattern id="nodata" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
+  <rect width="6" height="6" class="nd-bg"/><line x1="0" y1="0" x2="0" y2="6" class="nd-ln"/></pattern>`);
+const root = svg.append('g');
+const gAreas = root.append('g');
+const gOutline = root.append('g');
+const gHl = root.append('g');
+const gInsetFrames = root.append('g');
+const gLabels = svg.append('g');
+const tooltip = $('tooltip');
+
+const zoomer = d3zoom()
+  .scaleExtent([1, 16])
+  .clickDistance(8)
+  .on('zoom', (ev) => {
+    transform = ev.transform;
+    root.attr('transform', transform);
+    placeLabels();
+  });
+svg.call(zoomer).on('dblclick.zoom', null);
+
+// ---------- helpers ----------
+const darkMode = () => {
+  const t = document.documentElement.dataset.theme;
+  if (t) return t === 'dark';
+  return matchMedia('(prefers-color-scheme: dark)').matches;
+};
+const fmtPct = (v) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v * 100).toFixed(1)}%`);
+const fmtInt = (v) => (v == null ? '—' : v.toLocaleString('zh-TW'));
+const fmtDelta = (v) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v).toLocaleString('zh-TW')}`);
+const period = () => META.periods[state.period];
+const rocLabel = (ym) => `${+ym.slice(0, -2)}年${+ym.slice(-2)}月`;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+function currentScale() {
+  const pid = period().id;
+  if (!state.county) return META.scales.town[pid][state.metric];
+  const key = state.base === 'national' ? 'national' : state.county;
+  return META.scales.village[key][pid][state.metric];
+}
+
+function colorFn() {
+  const r = darkMode() ? RAMPS.dark : RAMPS.light;
+  const coldI = piecewise(interpolateLab, [...r.cold, r.mid]);
+  const hotI = piecewise(interpolateLab, [r.mid, ...r.hot]);
+  let { lo, hi } = currentScale();
+  if (lo >= 0) lo = -Math.max(hi * 0.1, 1e-4);
+  if (hi <= 0) hi = Math.max(-lo * 0.1, 1e-4);
+  const fn = (v) => {
+    if (v == null || Number.isNaN(v)) return null;
+    if (v < 0) return coldI(1 - Math.min(v / lo, 1));
+    return hotI(Math.min(v / hi, 1));
+  };
+  fn.lo = lo;
+  fn.hi = hi;
+  fn.coldI = coldI;
+  fn.hotI = hotI;
+  return fn;
+}
+
+const recOf = (code) => {
+  if (!state.county) return TOWNS[code]?.v[state.period] ?? null;
+  return cache[state.county]?.data[code]?.v[state.period] ?? null;
+};
+const nameOf = (code, f) => {
+  if (!state.county) return TOWNS[code]?.n ?? f?.properties.name ?? code;
+  const d = cache[state.county]?.data[code];
+  return d ? `${d.n}` : (f?.properties.name ?? code);
+};
+const townNameOf = (tcode) => TOWNS[tcode]?.n ?? '';
+
+async function getJSON(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  return r.json();
+}
+
+// ---------- render ----------
+function size() {
+  const r = $('map-wrap').getBoundingClientRect();
+  return [Math.max(r.width, 100), Math.max(r.height, 100)];
+}
+
+function draw() {
+  const [w, h] = size();
+  svg.attr('viewBox', `0 0 ${w} ${h}`);
+  gAreas.selectAll('*').remove();
+  gOutline.selectAll('*').remove();
+  gInsetFrames.selectAll('*').remove();
+  gHl.selectAll('*').remove();
+  gLabels.selectAll('*').remove();
+
+  const color = colorFn();
+  let groups; // [{features, path}]
+  let outlines = []; // [{geom, path}]
+  let labels = []; // [{text, xy}]
+
+  if (!state.county) {
+    const topo = cache.nation.topo;
+    const towns = feature(topo, topo.objects.pdmaptw).features;
+    const main = towns.filter((f) => !inInset(f.properties.code));
+    const pad = 12;
+    const pMain = geoMercator().fitExtent([[pad, pad], [w - pad, h - pad]], MAIN_EXTENT);
+    groups = [{ features: main, path: geoPath(pMain) }];
+    const countyMesh = mesh(topo, topo.objects.county, (a, b) => a !== b);
+    outlines.push({ geom: countyMesh, path: geoPath(pMain) });
+
+    // insets for 連江縣 / 金門縣, stacked in the top-left corner
+    const bw = Math.min(w * 0.26, 140);
+    const bh = Math.min(h * 0.16, 110);
+    Object.keys(INSETS).forEach((cc, i) => {
+      const fs = towns.filter((f) => f.properties.code.startsWith(cc) && inInset(f.properties.code));
+      const box = [[pad, pad + i * (bh + 8)], [pad + bw, pad + i * (bh + 8) + bh]];
+      const p = geoMercator().fitExtent([[box[0][0] + 6, box[0][1] + 6], [box[1][0] - 6, box[1][1] - 16]], { type: 'FeatureCollection', features: fs });
+      groups.push({ features: fs, path: geoPath(p) });
+      gInsetFrames.append('rect').attr('class', 'inset-frame').attr('x', box[0][0]).attr('y', box[0][1]).attr('width', bw).attr('height', bh).attr('rx', 6);
+      gInsetFrames.append('text').attr('class', 'label').attr('x', box[0][0] + bw / 2).attr('y', box[1][1] - 4).style('font-size', '11px').text(INSETS[cc]);
+    });
+
+    // county labels at the centroid of their largest town group (main island only)
+    const counties = feature(topo, topo.objects.county).features.filter((f) => !INSETS[f.properties.code]);
+    const pth = geoPath(pMain);
+    labels = counties.map((f) => ({ text: f.properties.name.replace(/[市縣]$/, ''), xy: pth.centroid(f), minK: 1.8 }));
+  } else {
+    const { topo } = cache[state.county].geo;
+    const vills = feature(topo, topo.objects.pdmaptw).features;
+    const towns = feature(topo, topo.objects.town);
+    const pad = 16;
+    const proj = geoMercator().fitExtent([[pad, pad], [w - pad, h - pad]], towns);
+    const path = geoPath(proj);
+    groups = [{ features: vills, path }];
+    outlines.push({ geom: mesh(topo, topo.objects.town), path });
+    labels = towns.features.map((f) => ({ text: f.properties.name.replace(/^.{3}/, ''), xy: path.centroid(f), minK: 0 }));
+  }
+
+  currentFeatures = [];
+  for (const g of groups) {
+    for (const f of g.features) {
+      const code = f.properties.code;
+      const rec = recOf(code);
+      const val = rec ? rec[F[state.metric]] : null;
+      const c = color(val);
+      const off = !state.county && false;
+      gAreas
+        .append('path')
+        .attr('d', g.path(f))
+        .attr('class', `area${c ? '' : ' nodata'}${off ? ' off' : ''}`)
+        .attr('fill', c ?? 'url(#nodata)')
+        .datum({ code, f, path: g.path })
+        .on('click', (ev, d) => {
+          ev.stopPropagation();
+          selectArea(d.code);
+        })
+        .on('pointermove', (ev, d) => {
+          if (ev.pointerType !== 'mouse') return;
+          showTip(ev, d.code, d.f);
+        })
+        .on('pointerleave', () => (tooltip.hidden = true));
+      currentFeatures.push({ code, f, path: g.path });
+    }
+  }
+  for (const o of outlines) gOutline.append('path').attr('class', 'outline').attr('d', o.path(o.geom));
+
+  gLabels
+    .selectAll('text')
+    .data(labels.filter((l) => Number.isFinite(l.xy[0])))
+    .join('text')
+    .attr('class', 'label')
+    .text((d) => d.text);
+  placeLabels();
+  drawHighlight();
+  drawLegend(color);
+}
+
+function placeLabels() {
+  gLabels
+    .selectAll('text')
+    .attr('x', (d) => transform.applyX(d.xy[0]))
+    .attr('y', (d) => transform.applyY(d.xy[1]) + 4)
+    .attr('display', (d) => (transform.k >= d.minK ? null : 'none'));
+}
+
+function drawHighlight() {
+  gHl.selectAll('*').remove();
+  if (!state.selected) return;
+  const it = currentFeatures.find((x) => x.code === state.selected);
+  if (it) gHl.append('path').attr('class', 'hl').attr('d', it.path(it.f));
+}
+
+function drawLegend(color) {
+  const stops = [];
+  for (let i = 0; i <= 10; i++) stops.push(`${color.coldI(i / 10)} ${i * 5}%`);
+  for (let i = 0; i <= 10; i++) stops.push(`${color.hotI(i / 10)} ${50 + i * 5}%`);
+  const unit = state.county ? '里' : '鄉鎮市區';
+  const baseTxt = !state.county ? '全國鄉鎮市區' : state.base === 'national' ? '全國各里' : `${META.counties[state.county].name}各里`;
+  $('legend').innerHTML = `
+    <div class="scale">
+      <div class="ends">${esc(METRIC[state.metric])}・${esc(period().label)}・${esc(baseTxt)}基準</div>
+      <div class="ramp" style="background:linear-gradient(90deg, ${stops.join(',')})"></div>
+      <div class="ticks"><span>減少 ≤${fmtPct(color.lo)}</span><span>0%</span><span>≥${fmtPct(color.hi)} 增加</span></div>
+    </div>
+    <div class="nd"><i></i>無資料</div>`;
+  $('legend').title = `色階上下限為${baseTxt}（人口 ≥ 200 的${unit}）的第 5 與第 95 百分位數`;
+}
+
+function showTip(ev, code, f) {
+  const rec = recOf(code);
+  const wrap = $('map-wrap').getBoundingClientRect();
+  tooltip.innerHTML = `<b>${esc(fullName(code, f))}</b>${METRIC[state.metric]} ${fmtPct(rec ? rec[F[state.metric]] : null)}`;
+  tooltip.hidden = false;
+  const x = ev.clientX - wrap.left;
+  const y = ev.clientY - wrap.top;
+  tooltip.style.left = `${Math.min(x + 14, wrap.width - tooltip.offsetWidth - 8)}px`;
+  tooltip.style.top = `${Math.max(y - tooltip.offsetHeight - 10, 8)}px`;
+}
+
+function fullName(code, f) {
+  if (!state.county) return nameOf(code, f);
+  const d = cache[state.county]?.data[code];
+  return d ? `${townNameOf(d.t).slice(3)} ${d.n}` : (f?.properties.name ?? code);
+}
+
+// ---------- sheet ----------
+function openSheet(html) {
+  $('sheet-body').innerHTML = html;
+  $('sheet').hidden = false;
+  $('sheet').scrollTop = 0;
+}
+function closeSheet() {
+  $('sheet').hidden = true;
+  if (state.selected) {
+    state.selected = null;
+    drawHighlight();
+  }
+}
+
+function rankOf(code, pool) {
+  const k = F[state.metric];
+  const arr = pool.filter((x) => x.rec).sort((a, b) => b.rec[k] - a.rec[k]);
+  const i = arr.findIndex((x) => x.code === code);
+  return i < 0 ? null : [i + 1, arr.length];
+}
+
+function unitPool() {
+  if (!state.county) return Object.entries(TOWNS).map(([code, d]) => ({ code, name: d.n, rec: d.v[state.period] }));
+  const data = cache[state.county].data;
+  return Object.entries(data).map(([code, d]) => ({ code, name: `${townNameOf(d.t).slice(3)} ${d.n}`, rec: d.v[state.period], town: d.t }));
+}
+
+function selectArea(code) {
+  tooltip.hidden = true;
+  state.selected = code;
+  drawHighlight();
+  const it = currentFeatures.find((x) => x.code === code);
+  const rec = recOf(code);
+  const p = period();
+  const color = colorFn();
+  const name = fullName(code, it?.f);
+  let html = `<h2>${esc(name)}</h2><div class="sub">${rocLabel(p.start)} → ${rocLabel(p.end)}（${esc(p.label)}）</div>`;
+
+  if (!rec) {
+    html += `<p class="note">${state.county ? '此里在期間起點尚未設立（新設里），無法計算這段期間的增長。可改選較短的期間。' : '無資料。'}</p>`;
+  } else {
+    const kpi = (m) => `<div class="kpi${state.metric === m ? ' on' : ''}"><div class="k">${METRIC[m]}</div><div class="v"><i style="background:${state.metric === m ? color(rec[F[m]]) : 'transparent'}"></i>${fmtPct(rec[F[m]])}</div></div>`;
+    html += `<div class="kpis">${kpi('g')}${kpi('s')}</div>`;
+    const rows = [
+      ['期初人口', fmtInt(rec[F.ps])],
+      ['期末人口', fmtInt(rec[F.pe])],
+      ['人口增減', fmtDelta(rec[F.pe] - rec[F.ps])],
+      ['　自然增加（出生−死亡）', fmtDelta(rec[F.nat])],
+      ['　社會增加（遷入−遷出）', fmtDelta(rec[F.soc])],
+    ];
+    if (rec[F.adj]) rows.push(['　村里界線調整', fmtDelta(rec[F.adj])]);
+    const pool = unitPool();
+    if (state.county) {
+      const t = cache[state.county].data[code]?.t;
+      const r1 = rankOf(code, pool);
+      const r2 = rankOf(code, pool.filter((x) => x.town === t));
+      if (r1) rows.push([`${METRIC[state.metric]} 縣市內排名`, `${r1[0]} / ${r1[1]}`]);
+      if (r2) rows.push([`${METRIC[state.metric]} 區內排名`, `${r2[0]} / ${r2[1]}`]);
+    } else {
+      const r1 = rankOf(code, pool);
+      const r2 = rankOf(code, pool.filter((x) => x.code.slice(0, 5) === code.slice(0, 5)));
+      if (r1) rows.push([`${METRIC[state.metric]} 全國排名`, `${r1[0]} / ${r1[1]}`]);
+      if (r2) rows.push([`${METRIC[state.metric]} 縣市內排名`, `${r2[0]} / ${r2[1]}`]);
+    }
+    html += `<table class="facts">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`;
+    if (rec[F.adj]) html += `<p class="note">期間內有村里界線調整，「人口增長率」已扣除調整造成的人口移轉，只計自然增加與社會增加。</p>`;
+    if (rec[F.ps] < 200) html += `<p class="note">人口少於 200 人，比率容易劇烈波動，解讀時請留意。</p>`;
+  }
+
+  if (!state.county) {
+    const cc = code.slice(0, 5);
+    const cname = META.counties[cc]?.name ?? '';
+    if (META.villageCounties.includes(cc)) {
+      html += `<button class="btn" data-go="${cc}">查看${esc(cname)}各里 →</button>`;
+    } else {
+      html += `<p class="note">${esc(cname)}的村里圖尚未開放，目前先提供桃園市。</p>`;
+    }
+  }
+  openSheet(html);
+}
+
+function openList() {
+  const k = F[state.metric];
+  const items = unitPool()
+    .filter((x) => x.rec)
+    .sort((a, b) => (state.sort === 'desc' ? b.rec[k] - a.rec[k] : a.rec[k] - b.rec[k]));
+  const color = colorFn();
+  const title = state.county ? `${META.counties[state.county].name}各里` : '全國鄉鎮市區';
+  const html = `<h2>${esc(title)}排行</h2>
+    <div class="sub">${METRIC[state.metric]}・${esc(period().label)}・共 ${items.length} 筆</div>
+    <div class="list-tabs"><div class="seg" id="seg-sort">
+      <button data-v="desc" aria-checked="${state.sort === 'desc'}">由高到低</button>
+      <button data-v="asc" aria-checked="${state.sort === 'asc'}">由低到高</button></div></div>
+    <ol class="rank">${items
+      .map((x, i) => `<li data-code="${x.code}"><span class="no">${i + 1}</span><span class="sw" style="background:${color(x.rec[k])}"></span><span class="nm">${esc(x.name)}</span><span class="val">${fmtPct(x.rec[k])}</span></li>`)
+      .join('')}</ol>`;
+  openSheet(html);
+}
+
+function openAbout() {
+  const p = period();
+  openSheet(`<div class="about"><h2>關於這張圖</h2>
+    <p>顏色代表人口變化：越藍代表人口減少越多（冷），越紅代表增加越多（熱），灰色接近 0。</p>
+    <h3>指標</h3>
+    <p><b>人口增長率</b>＝（期末人口 − 期初人口 − 村里界線調整）÷ 期初人口。扣除界線調整，是為了不讓里的合併或分割看起來像人口暴增或暴跌。</p>
+    <p><b>社會增加率</b>＝期間內（遷入 − 遷出）÷ 期初人口，只看人口移動，不含出生與死亡。遷入遷出包含跨縣市、跨區，以及同區內不同里之間的遷移。</p>
+    <h3>色階基準</h3>
+    <p>色階的上下限取該基準中各區域（人口 200 人以上）的第 5 與第 95 百分位數，超過的區域顯示為最深色。「全國基準」用全國所有的里，可以和其他縣市相比；「縣市基準」只用該縣市的里，比較容易看出縣市內部的差異。</p>
+    <h3>資料</h3>
+    <p>人口：內政部戶政司 戶籍人口統計（開放資料 ODRP013、ODRP011），每月資料，目前更新至 ${rocLabel(META.end)}。目前期間：${rocLabel(p.start)} → ${rocLabel(p.end)}。</p>
+    <p>界圖：內政部國土測繪中心 村里界圖（${esc(cache.nation?.source?.file ?? '')}；村里 ${esc(cache[META.villageCounties[0]]?.geo?.source?.file ?? 'VILLAGE_NLSC')}），經 pdmaptw 簡化。依政府資料開放授權條款使用。</p>
+    <p class="note">戶籍人口不等於實際居住人口。新設的里在期間起點尚無資料，會顯示為灰色。</p></div>`);
+}
+
+// ---------- controls ----------
+function syncControls() {
+  for (const [id, key] of [['seg-metric', 'metric'], ['seg-base', 'base']]) {
+    for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.v === state[key]));
+  }
+  $('sel-period').value = String(state.period);
+  $('seg-base').hidden = !state.county;
+  const c = $('crumbs');
+  if (!state.county) {
+    c.innerHTML = `<span class="cur">台灣人口熱圖</span>`;
+  } else {
+    c.innerHTML = `<a href="#">全國</a><span class="sep">›</span><span class="cur">${esc(META.counties[state.county].name)}</span>`;
+  }
+  svg.attr('aria-label', `${state.county ? META.counties[state.county].name + '各里' : '全國鄉鎮市區'}${METRIC[state.metric]}熱圖，${period().label}`);
+}
+
+// The hash holds only the county being viewed (e.g. #68000); filters stay in page state.
+function writeHash() {
+  const h = state.county ? `#${state.county}` : '';
+  if (location.hash !== h) history.replaceState(null, '', h || location.pathname + location.search);
+}
+
+function readHash() {
+  const code = location.hash.replace(/^#/, '');
+  state.county = META.villageCounties.includes(code) ? code : null;
+}
+
+async function go() {
+  readHash();
+  $('loading').hidden = false;
+  try {
+    if (state.county && !cache[state.county]) {
+      const [geo, data] = await Promise.all([getJSON(`geo/village-${state.county}.json`), getJSON(`data/village/${state.county}.json`)]);
+      cache[state.county] = { geo, data };
+    }
+  } catch (e) {
+    $('loading').textContent = `載入失敗：${e.message}`;
+    return;
+  }
+  $('loading').hidden = true;
+  state.selected = null;
+  $('sheet').hidden = true;
+  syncControls();
+  writeHash();
+  transform = zoomIdentity;
+  svg.call(zoomer.transform, zoomIdentity);
+  draw();
+}
+
+function rerender() {
+  syncControls();
+  writeHash();
+  draw();
+  if (!$('sheet').hidden) {
+    if (state.selected) selectArea(state.selected);
+    else if ($('sheet-body').querySelector('.rank')) openList();
+  }
+}
+
+async function init() {
+  [META, TOWNS, cache.nation] = await Promise.all([getJSON('data/meta.json'), getJSON('data/towns.json'), getJSON('geo/towns.json')]);
+  $('sel-period').innerHTML = META.periods.map((p, i) => `<option value="${i}">${esc(p.label)}</option>`).join('');
+
+  $('seg-metric').addEventListener('click', (e) => {
+    const v = e.target.closest('button')?.dataset.v;
+    if (v && v !== state.metric) { state.metric = v; rerender(); }
+  });
+  $('seg-base').addEventListener('click', (e) => {
+    const v = e.target.closest('button')?.dataset.v;
+    if (v && v !== state.base) { state.base = v; rerender(); }
+  });
+  $('sel-period').addEventListener('change', (e) => { state.period = +e.target.value; rerender(); });
+  $('sheet-close').addEventListener('click', closeSheet);
+  $('sheet-body').addEventListener('click', (e) => {
+    const goBtn = e.target.closest('[data-go]');
+    if (goBtn) { location.hash = `#${goBtn.dataset.go}`; return; }
+    const li = e.target.closest('li[data-code]');
+    if (li) {
+      selectArea(li.dataset.code);
+      return;
+    }
+    const s = e.target.closest('#seg-sort button');
+    if (s) { state.sort = s.dataset.v; openList(); }
+  });
+  $('btn-list').addEventListener('click', () => { state.selected = null; drawHighlight(); openList(); });
+  $('btn-about').addEventListener('click', openAbout);
+  $('btn-zoom-in').addEventListener('click', () => svg.call(zoomer.scaleBy, 1.6));
+  $('btn-zoom-out').addEventListener('click', () => svg.call(zoomer.scaleBy, 1 / 1.6));
+  $('btn-zoom-reset').addEventListener('click', () => svg.call(zoomer.transform, zoomIdentity));
+  svg.on('click', () => { if (state.selected) closeSheet(); });
+  addEventListener('hashchange', go);
+  let t;
+  addEventListener('resize', () => { clearTimeout(t); t = setTimeout(draw, 150); });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+  await go();
+}
+
+init().catch((e) => { $('loading').textContent = `載入失敗：${e.message}`; });

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="台灣各鄉鎮市區與村里的戶籍人口增長熱圖，資料來源：內政部戶政司。" />
+    <title>台灣人口熱圖</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='16' height='32' fill='%232370cd'/><rect x='16' width='16' height='32' fill='%23d6453a'/></svg>" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="bar">
+        <div class="crumbs" id="crumbs"></div>
+        <button class="icon-btn" id="btn-about" aria-label="說明">?</button>
+      </header>
+
+      <div class="controls" role="toolbar" aria-label="篩選">
+        <div class="seg" id="seg-metric" role="radiogroup" aria-label="指標">
+          <button data-v="g" role="radio">人口增長率</button>
+          <button data-v="s" role="radio">社會增加率</button>
+        </div>
+        <label class="select">
+          <span class="sr">期間</span>
+          <select id="sel-period" aria-label="期間"></select>
+        </label>
+        <div class="seg" id="seg-base" role="radiogroup" aria-label="色階基準" hidden>
+          <button data-v="national" role="radio">全國基準</button>
+          <button data-v="county" role="radio">縣市基準</button>
+        </div>
+      </div>
+
+      <main class="map-wrap" id="map-wrap">
+        <svg id="map" role="img" aria-label="人口增長熱圖"></svg>
+        <div class="tooltip" id="tooltip" hidden></div>
+        <div class="map-tools">
+          <button class="icon-btn" id="btn-zoom-in" aria-label="放大">+</button>
+          <button class="icon-btn" id="btn-zoom-out" aria-label="縮小">−</button>
+          <button class="icon-btn" id="btn-zoom-reset" aria-label="重設視角">⤢</button>
+          <button class="icon-btn" id="btn-list" aria-label="排行列表">☰</button>
+        </div>
+        <div class="loading" id="loading">載入中…</div>
+      </main>
+
+      <footer class="legend" id="legend"></footer>
+
+      <section class="sheet" id="sheet" aria-live="polite" hidden>
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <button class="sheet-close icon-btn" id="sheet-close" aria-label="關閉">×</button>
+        <div class="sheet-body" id="sheet-body"></div>
+      </section>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
