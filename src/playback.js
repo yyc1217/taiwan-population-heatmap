@@ -87,6 +87,7 @@ export async function tlOpen() {
   $('loading').hidden = true;
   tl.on = true;
   tl.frame = 0;
+  if (state.kind === 'a') tl.step = 'year'; // the age structure is known once a year
   syncControls();
   draw();
   tlPlay();

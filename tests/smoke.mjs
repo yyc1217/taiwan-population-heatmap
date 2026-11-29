@@ -105,6 +105,13 @@ try {
   check('natural increase rate', (await text(page, '#legend .ends')).startsWith('自然增加率'));
   await page.click('#seg-unit button[data-v="n"]');
 
+  // --- births
+  await page.click('#seg-kind button[data-v="b"]');
+  check('births metric centres on the median', (await text(page, '#legend .ends')).startsWith('出生數') && (await text(page, '#legend .ticks')).includes('中位數'));
+  await page.click('#seg-unit button[data-v="r"]');
+  check('birth rate centres on the average', (await text(page, '#legend .ends')).startsWith('出生率') && (await text(page, '#legend .ticks')).includes('‰'));
+  await page.click('#seg-unit button[data-v="n"]');
+
   // --- age structure
   await page.click('#seg-kind button[data-v="a"]');
   check('age structure shows the 65+ share', (await text(page, '#legend .ends')).startsWith('65歲以上人口比例'));
@@ -116,6 +123,9 @@ try {
   await settle(page, 800);
   check('age card shows both shares', (await page.locator('#sheet-body .kpi').count()) === 2);
   await page.click('#sheet-close');
+  await page.selectOption('#sel-period', { label: '近 5 年變化' });
+  check('age period shows the change in share points', (await text(page, '#legend .ends')).startsWith('0–14歲人口比例變化') && (await text(page, '#legend .ticks')).includes('百分點'));
+  check('age change can be played', await page.isVisible('#btn-play'));
   await page.click('#seg-kind button[data-v="p"]');
   await page.click('#seg-unit button[data-v="n"]');
 

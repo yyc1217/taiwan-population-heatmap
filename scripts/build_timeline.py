@@ -22,7 +22,7 @@ import json, os, sys
 from collections import defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from build_data import FIRST, MIN_POP, OUT, RAW, TOWN_ALIAS, load, months_between, num  # noqa: E402
+from build_data import FIRST, MIN_POP, OUT, RAW, TOWN_ALIAS, births_series, load, months_between, num  # noqa: E402
 
 TL = os.path.join(OUT, "timeline")
 
@@ -52,8 +52,12 @@ class Series:
         self.P = [None] * n
         self.S = [0] * n  # cumulative net migration since month 0
         self.A = [0] * n  # cumulative boundary transfers since month 0
+        self.B = [0] * n  # cumulative births since month 0
+        self.D = [0] * n  # cumulative deaths since month 0
         self.s = [0] * n  # per-month values (for encoding)
         self.a = [0] * n
+        self.b = [0] * n
+        self.d = [0] * n
 
     @property
     def start(self):
@@ -68,13 +72,14 @@ class Series:
                 self.P[k] = self.P[k - 1]
 
     def values(self, m, b):
-        """(n, c, g, s, z, x, base population) for the change from month b to month m, or None.
-        z / x: natural increase (births − deaths) = n − c, and its rate."""
-        if self.P[b] is None or self.P[m] is None or self.P[b] <= 0:
+        """(n, c, g, s, z, x, births, birth rate, base population) for month b -> m, or None.
+        z / x: natural increase = n − c, and its rate; birth rate: births per 1,000 a year."""
+        if self.P[b] is None or self.P[m] is None or self.P[b] <= 0 or m <= b:
             return None
         n = self.P[m] - self.P[b] - (self.A[m] - self.A[b])
         c = self.S[m] - self.S[b]
-        return n, c, n / self.P[b], c / self.P[b], n - c, (n - c) / self.P[b], self.P[b]
+        born = self.B[m] - self.B[b]
+        return n, c, n / self.P[b], c / self.P[b], n - c, (n - c) / self.P[b], born, born * 1000 * 12 / self.P[b] / (m - b), self.P[b]
 
     def encode(self):
         i = self.start
@@ -86,11 +91,14 @@ class Series:
             "p": p,
             "s": self.s[i + 1:],
             "a": [[k, self.a[k]] for k in range(i + 1, len(self.a)) if self.a[k]],
+            "b": self.b[i + 1:],  # births per month
+            "d": self.d[i + 1:],  # deaths per month
         }
 
 
-def build_series(months, codes_of_unit, pop, flow):
-    """codes_of_unit: unit -> list of village codes; pop[k]: code -> population; flow[k]: code -> (soc, adj)."""
+def build_series(months, codes_of_unit, pop, flow, vital):
+    """codes_of_unit: unit -> list of village codes; pop[k]: code -> population;
+    flow[k]: code -> (soc, adj); vital[k]: code -> (births, deaths)."""
     n = len(months)
     out = {}
     for unit, codes in codes_of_unit.items():
@@ -101,8 +109,12 @@ def build_series(months, codes_of_unit, pop, flow):
             if k:
                 se.s[k] = sum(flow[k].get(c, (0, 0))[0] for c in codes)
                 se.a[k] = sum(flow[k].get(c, (0, 0))[1] for c in codes)
+                se.b[k] = sum(vital[k].get(c, (0, 0))[0] for c in codes)
+                se.d[k] = sum(vital[k].get(c, (0, 0))[1] for c in codes)
                 se.S[k] = se.S[k - 1] + se.s[k]
                 se.A[k] = se.A[k - 1] + se.a[k]
+                se.B[k] = se.B[k - 1] + se.b[k]
+                se.D[k] = se.D[k - 1] + se.d[k]
         se.fill_gaps()
         out[unit] = se
     return out
@@ -110,7 +122,7 @@ def build_series(months, codes_of_unit, pop, flow):
 
 def scales_for(series, months):
     """Fixed colour-scale limits per mode/step/metric over a set of units (national)."""
-    keys = ("n", "c", "g", "s", "z", "x")
+    keys = ("n", "c", "g", "s", "z", "x", "b", "br")
     res = {"cum": {}, "step": {}}
     last = len(months) - 1
     # 累計: the scale of the final frame, each unit measured from its own first month
@@ -118,10 +130,11 @@ def scales_for(series, months):
     for se in series:
         b = se.start
         v = se.values(last, b) if b is not None and b < last else None
-        if v and v[6] >= MIN_POP:
+        if v and v[8] >= MIN_POP:
             for j, key in enumerate(keys):
                 vals[key].append(v[j])
-    cum = {k: {"lo": pct(vals[k], 0.05), "hi": pct(vals[k], 0.95)} for k in keys}
+            vals["_w"].append((v[6], v[8] * (last - b) / 12))
+    cum = with_centre({k: {"lo": pct(vals[k], 0.05), "hi": pct(vals[k], 0.95)} for k in keys}, vals)
     for step in ("year", "month"):
         res["cum"][step] = cum
         # 當期: all frames pooled, so the scale stays fixed through the animation
@@ -129,11 +142,20 @@ def scales_for(series, months):
         for m, b in frames(months, step):
             for se in series:
                 v = se.values(m, b)
-                if v and v[6] >= MIN_POP:
+                if v and v[8] >= MIN_POP:
                     for j, key in enumerate(keys):
                         vals[key].append(v[j])
-        res["step"][step] = {k: {"lo": pct(vals[k], 0.05), "hi": pct(vals[k], 0.95)} for k in keys}
+                    vals["_w"].append((v[6], v[8] * (m - b) / 12))
+        res["step"][step] = with_centre({k: {"lo": pct(vals[k], 0.05), "hi": pct(vals[k], 0.95)} for k in keys}, vals)
     return res
+
+
+def with_centre(sc, vals):
+    """births never go below zero: centre their colours on the median count / the overall rate."""
+    sc["b"]["c"] = pct(vals["b"], 0.5)
+    w = vals["_w"]  # (births, person-years) pairs
+    sc["br"]["c"] = round(sum(b for b, _ in w) * 1000 / sum(py for _, py in w), 3) if w else 0
+    return sc
 
 
 def main():
@@ -154,17 +176,73 @@ def main():
                 for r in load("ODRP011", ym)
             })
 
+    births, _ = births_series(months[1:])
+    vital = [{}] + [births[m] for m in months[1:]]
+
     current = sorted(pop[-1])  # villages on today's map
-    villages = build_series(months, {c: [c] for c in current}, pop, flow)
+    villages = build_series(months, {c: [c] for c in current}, pop, flow, vital)
     town_codes = defaultdict(list)
     for c in set().union(*[set(p) for p in pop]):
         town_codes[TOWN_ALIAS.get(c[:8], c[:8])].append(c)
-    towns = build_series(months, town_codes, pop, flow)
+    towns = build_series(months, town_codes, pop, flow, vital)
+
+    # --- age structure by year (ODRP014): the base month and every year-frame month that has data
+    age_dir = os.path.join(RAW, "ODRP014")
+    have = {f[:5] for f in os.listdir(age_dir) if f.endswith(".csv.gz")} if os.path.isdir(age_dir) else set()
+    year_ks = [0] + [k for k, _ in frames(months, "year")]
+    age_ks = [k for k in year_ks if months[k] in have]
+    age_rows = {}
+    for k in age_ks:
+        rows = {}
+        for r in load("ODRP014", months[k]):
+            old = young = 0
+            for key, v in r.items():
+                if key.startswith("people_age_"):
+                    a = key.split("_")[2]
+                    a = 100 if a.startswith("100") else int(a)
+                    if a >= 65:
+                        old += int(v)
+                    elif a <= 14:
+                        young += int(v)
+            rows[r["district_code"]] = (int(r["people_total"]), old, young)
+        age_rows[k] = rows
+
+    def age_series(codes):
+        out = []
+        for k in age_ks:
+            got = [age_rows[k][c] for c in codes if c in age_rows[k]]
+            out.append([sum(x[j] for x in got) for j in range(3)] if got else None)
+        return out
+
+    village_age = {c: age_series([c]) for c in current}
+    town_age = {t: age_series(cs) for t, cs in town_codes.items()}
+
+    def age_scales(series):
+        """share-point change limits: 累計 (last vs first available year) and 當期 (year on year)."""
+        def share(a, j):
+            return a[j] / a[0]
+        res = {}
+        for mode in ("cum", "step"):
+            vals = {"o": [], "y": []}
+            for ser in series:
+                pts = [(i, a) for i, a in enumerate(ser) if a and a[0] > 0]
+                if len(pts) < 2:
+                    continue
+                pairs = [(pts[0][1], pts[-1][1])] if mode == "cum" else [(pts[i - 1][1], pts[i][1]) for i in range(1, len(pts))]
+                for a, b in pairs:
+                    if a[0] >= MIN_POP:
+                        vals["o"].append(share(b, 1) - share(a, 1))
+                        vals["y"].append(share(b, 2) - share(a, 2))
+            res[mode] = {k: {"lo": pct(v, 0.05), "hi": pct(v, 0.95)} for k, v in vals.items()}
+        return res
 
     os.makedirs(TL, exist_ok=True)
     meta = {
         "months": months,
         "scales": {"village": scales_for(villages.values(), months), "town": scales_for(towns.values(), months)},
+        # month indices with age data (year frames), and share-change limits for age playback
+        "ageMonths": age_ks,
+        "ageScales": {"village": age_scales(village_age.values()), "town": age_scales(town_age.values())},
     }
     with open(os.path.join(TL, "meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, separators=(",", ":"))
@@ -173,6 +251,12 @@ def main():
     for cc in sorted({c[:5] for c in current}):
         with open(os.path.join(TL, f"{cc}.json"), "w", encoding="utf-8") as f:
             json.dump({c: villages[c].encode() for c in current if c.startswith(cc)}, f, separators=(",", ":"))
+    os.makedirs(os.path.join(TL, "age"), exist_ok=True)
+    with open(os.path.join(TL, "age", "towns.json"), "w", encoding="utf-8") as f:
+        json.dump({t: town_age[t] for t in sorted(town_age)}, f, separators=(",", ":"))
+    for cc in sorted({c[:5] for c in current}):
+        with open(os.path.join(TL, "age", f"{cc}.json"), "w", encoding="utf-8") as f:
+            json.dump({c: village_age[c] for c in current if c.startswith(cc)}, f, separators=(",", ":"))
     print("timeline", months[0], "->", months[-1], len(months), "months;", len(villages), "villages,", len(towns), "towns")
     print("village cum n", meta["scales"]["village"]["cum"]["year"]["n"], "| step year n", meta["scales"]["village"]["step"]["year"]["n"], "| step month n", meta["scales"]["village"]["step"]["month"]["n"])
 

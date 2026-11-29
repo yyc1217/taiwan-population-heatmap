@@ -17,12 +17,21 @@ Thresholds sit well outside what 107/01–115/10 shows: 7,734–7,832 villages a
 natural increase −11,481 … +2,377 a month, at most 11 villages a month off by more than
 max(20, 1% of population), population change within ±0.25%, transfers always summing to 0.
 
+Births and deaths (ODRP012 / ODRP060), for every month that has them:
+  7. births 5,000–25,000 and deaths 8,000–35,000 nationally in a month (observed 9,601–17,547
+     and 12,886–17,200 up to 111/04)
+  8. births − deaths matches the implied natural increase of check 6: within 2,500 in a month
+     and within 1,000 summed over all months (observed: equal every month except 113/08 and
+     113/09, which are off by −1,680 / +1,667 and cancel out; a swapped or misread column is
+     off by thousands every month)
+  9. at most 4 months without births / deaths data (the API lacks 111/03 and 113/08)
+
 Exit status 1 with a list of problems if any check fails.
 """
 import os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from build_data import FIRST, RAW, load, months_between, num  # noqa: E402
+from build_data import FIRST, RAW, load, load_births, months_between, num  # noqa: E402
 
 POP_FIELDS = ["people_total"]
 FLOW_FIELDS = [f"{k}_{s}" for k in ("in_total", "out_total", "in_migrants", "out_migrants", "vlg_chg_add", "vlg_chg_dec") for s in ("m", "f")]
@@ -57,6 +66,8 @@ def main():
         return True
 
     prev = None
+    no_births = []
+    drift = 0  # running sum of (births − deaths) − implied natural increase
     for k, ym in enumerate(months):
         pop_rows = load("ODRP013", ym)
         if not rows_ok(ym, "ODRP013", pop_rows, POP_FIELDS):
@@ -85,11 +96,30 @@ def main():
                     natural = total - ptotal - sum(soc.values()) - sum(adj.values())
                     if not -20000 <= natural <= 8000:
                         bad(ym, f"implied national natural increase {natural:+,} is implausible")
+                    vital = load_births(ym)
+                    if vital is None:
+                        no_births.append(ym)
+                    else:
+                        born = sum(b for b, _ in vital.values())
+                        died = sum(d for _, d in vital.values())
+                        if not 5000 <= born <= 25000:
+                            bad(ym, f"{born:,} births nationally is implausible")
+                        if not 8000 <= died <= 35000:
+                            bad(ym, f"{died:,} deaths nationally is implausible")
+                        gap = (born - died) - natural
+                        drift += gap
+                        if abs(gap) > 2500:
+                            bad(ym, f"births − deaths ({born - died:+,}) differs from the population change ({natural:+,})")
                     off = [c for c in flow if c in pop and c in prev
                            and abs(pop[c] - prev[c] - soc[c] - adj[c]) > max(20, 0.01 * prev[c])]
                     if len(off) > 50:
                         bad(ym, f"{len(off)} villages have an implausible implied natural increase (e.g. {off[:3]})")
         prev = pop
+
+    if abs(drift) > 1000:
+        problems.append(f"births − deaths drift {drift:+,} from the population changes over all months")
+    if len(no_births) > 4:
+        problems.append(f"births / deaths missing for {len(no_births)} months: {', '.join(no_births)}")
 
     # age structure: the latest ODRP014 month must add up and agree with ODRP013
     age_dir = os.path.join(RAW, "ODRP014")

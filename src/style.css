@@ -275,3 +275,6 @@ table.facts td:last-child { text-align: right; }
 .cmp-table th small { display: block; font-weight: 400; color: var(--text-2); font-size: 11px; line-height: 1.4; margin-top: 2px; }
 .cmp-table thead th { color: var(--text-2); font-weight: 600; }
 .cmp-table .on { background: #eef4fc; font-weight: 700; }
+
+/* five metric kinds share one row on a phone */
+#seg-kind button { padding: 7px 10px; }

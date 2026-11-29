@@ -3,7 +3,7 @@ import { F, METRIC, RAMPS, isAge, val } from './constants.js';
 import { drawHighlight, tooltip } from './map.js';
 import { fullName, recOf, townNameOf } from './records.js';
 import { colorFn } from './scale.js';
-import { $, cache, ccOf, comparing, esc, fmtDelta, fmtInt, fmtShare, fmtVal, metric, period, rocLabel, shownVillages, state, store, tl, townOf } from './state.js';
+import { $, ageChange, cache, ccOf, comparing, esc, fmtDelta, fmtInt, fmtShare, fmtVal, metric, metricLabel, period, rocLabel, shownVillages, state, store, tl, townOf } from './state.js';
 import { curFrame, ensureTimeline, frameLabel, seriesOf, tlBase } from './timeline.js';
 
 export function openSheet(html, keepScroll = false) {
@@ -80,22 +80,33 @@ export function selectArea(code, keepScroll = false) {
     const se = seriesOf(code), [m, q] = curFrame(), b = se ? tlBase(se, q) : q;
     sub = `${rocLabel(store.TLMETA.months[Math.max(b, 0)])} → ${rocLabel(store.TLMETA.months[m])}（${tl.mode === 'cum' ? '累計' : '當期'}）`;
   }
-  if (isAge(metric())) sub = `資料時間：${esc(store.META.age.label)}（戶籍人口）`;
+  if (isAge(metric()) && !ageChange()) sub = `資料時間：${esc(store.META.age.label)}（戶籍人口）`;
+  if (isAge(metric()) && ageChange() && !tl.on) sub = `${rocLabel(p.start)} → ${esc(store.META.age.label)}（${esc(p.label)}）`;
+  if (isAge(metric()) && tl.on) {
+    const [m] = curFrame();
+    sub = `${tl.mode === 'cum' ? '自 107年1月' : '比前一年'} → ${rocLabel(store.TLMETA.months[m])}`;
+  }
   let html = `<h2>${esc(name)}</h2><div class="sub">${sub}</div>${trendHtml(code)}`;
 
   if (isAge(metric())) {
-    if (!rec) html += `<p class="note">無資料。</p>`;
+    if (!rec) html += `<p class="note">${ageChange() ? '這段期間的起點沒有這個里的年齡資料（可能是新設的里）。' : '無資料。'}</p>`;
     else {
       const cur = metric();
-      const kpi = (m) => `<div class="kpi${cur === m ? ' on' : ''}"><div class="k">${METRIC[m]}</div><div class="v"><i style="background:${cur === m ? color(val(rec, m)) : 'transparent'}"></i>${fmtShare(val(rec, m))}</div></div>`;
-      const rows = [
-        ['總人口', fmtInt(rec[0])],
-        ['65歲以上人口', fmtInt(rec[9])],
-        ['0–14歲人口', fmtInt(rec[10])],
-        [`全國 65歲以上／0–14歲`, `${fmtShare(store.META.age.avg.o)}／${fmtShare(store.META.age.avg.y)}`],
-      ];
+      const kpi = (m) => `<div class="kpi${cur === m ? ' on' : ''}"><div class="k">${metricLabel(m)}</div><div class="v"><i style="background:${cur === m ? color(val(rec, m)) : 'transparent'}"></i>${fmtVal(val(rec, m), m)}</div></div>`;
+      const rows = ageChange()
+        ? [
+          ['65歲以上比例', `${fmtShare(rec[17])} → ${fmtShare(rec[15])}`],
+          ['0–14歲比例', `${fmtShare(rec[18])} → ${fmtShare(rec[16])}`],
+          ['總人口', `${fmtInt(rec[0])} → ${fmtInt(rec[1])}`],
+        ]
+        : [
+          ['總人口', fmtInt(rec[0])],
+          ['65歲以上人口', fmtInt(rec[13])],
+          ['0–14歲人口', fmtInt(rec[14])],
+          [`全國 65歲以上／0–14歲`, `${fmtShare(store.META.age.avg.o)}／${fmtShare(store.META.age.avg.y)}`],
+        ];
       const r = rankOf(code, state.county ? Object.keys(cache[ccOf(code)].data).map((c) => ({ code: c, rec: recOf(c) })) : unitPool());
-      if (r) rows.push([`${METRIC[cur]} ${state.county ? '縣市內' : '全國'}排名（高→低）`, `${r[0]} / ${r[1]}`]);
+      if (r) rows.push([`${metricLabel(cur)} ${state.county ? '縣市內' : '全國'}排名（高→低）`, `${r[0]} / ${r[1]}`]);
       html += `<div class="kpis">${kpi('o')}${kpi('y')}</div><table class="facts">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`;
       if (rec[0] < 200) html += `<p class="note">人口少於 200 人，比例容易受少數人影響，解讀時請留意。</p>`;
     }
@@ -104,12 +115,15 @@ export function selectArea(code, keepScroll = false) {
   } else {
     const cur = metric();
     const kpi = (m) => `<div class="kpi${cur === m ? ' on' : ''}"><div class="k">${METRIC[m]}</div><div class="v"><i style="background:${cur === m ? color(val(rec, m)) : 'transparent'}"></i>${fmtVal(val(rec, m), m)}</div></div>`;
-    html += `<div class="kpis">${kpi('n')}${kpi('g')}${kpi('c')}${kpi('s')}${kpi('z')}${kpi('x')}</div>`;
+    // the birth view leads with births; the others with the three kinds of change
+    const kpis = state.kind === 'b' ? ['b', 'br', 'z', 'x'] : ['n', 'g', 'c', 's', 'z', 'x'];
+    html += `<div class="kpis">${kpis.map(kpi).join('')}</div>`;
     const rows = [
       ['期初人口', fmtInt(rec[F.ps])],
       ['期末人口', fmtInt(rec[F.pe])],
       ['人口增減', fmtDelta(rec[F.pe] - rec[F.ps])],
       ['　自然增加（出生−死亡）', fmtDelta(rec[F.nat])],
+      ...(rec[7] != null ? [['　　出生', fmtInt(rec[7])], ['　　死亡', fmtInt(rec[9])]] : []),
       ['　社會增加（遷入−遷出）', fmtDelta(rec[F.soc])],
     ];
     if (rec[F.adj]) rows.push(['　村里界線調整', fmtDelta(rec[F.adj])]);
@@ -119,17 +133,18 @@ export function selectArea(code, keepScroll = false) {
       const all = Object.keys(cache[ccOf(code)].data).map((c) => ({ code: c, rec: recOf(c), town: townOf(c) }));
       const r1 = rankOf(code, all);
       const r2 = rankOf(code, all.filter((x) => x.town === t));
-      if (r1) rows.push([`${METRIC[metric()]} 縣市內排名`, `${r1[0]} / ${r1[1]}`]);
-      if (r2) rows.push([`${METRIC[metric()]} 區內排名`, `${r2[0]} / ${r2[1]}`]);
+      if (r1) rows.push([`${metricLabel()} 縣市內排名`, `${r1[0]} / ${r1[1]}`]);
+      if (r2) rows.push([`${metricLabel()} 區內排名`, `${r2[0]} / ${r2[1]}`]);
     } else {
       const r1 = rankOf(code, pool);
       const r2 = rankOf(code, pool.filter((x) => x.code.slice(0, 5) === code.slice(0, 5)));
-      if (r1) rows.push([`${METRIC[metric()]} 全國排名`, `${r1[0]} / ${r1[1]}`]);
-      if (r2) rows.push([`${METRIC[metric()]} 縣市內排名`, `${r2[0]} / ${r2[1]}`]);
+      if (r1) rows.push([`${metricLabel()} 全國排名`, `${r1[0]} / ${r1[1]}`]);
+      if (r2) rows.push([`${metricLabel()} 縣市內排名`, `${r2[0]} / ${r2[1]}`]);
     }
     html += `<table class="facts">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`;
     if (rec[F.adj]) html += `<p class="note">期間內有村里界線調整，「人口增長率」已扣除調整造成的人口移轉，只計自然增加與社會增加。</p>`;
     if (rec[F.ps] < 200) html += `<p class="note">人口少於 200 人，比率容易劇烈波動，解讀時請留意。</p>`;
+    if (state.kind === 'b') html += `<p class="note">出生率＝期間出生數 ÷ 期初人口，換算成每年每千人。${store.META.birthsEstimated?.length ? `${store.META.birthsEstimated.join('、')}戶政司未提供資料，以前後月份平均估算。` : ''}</p>`;
   }
 
   if (state.county && !state.town) {
@@ -155,7 +170,7 @@ export function openList(keepScroll = false) {
   const color = colorFn();
   const title = comparing() ? '比較範圍各里' : state.town ? `${townNameOf(state.town)}各里` : state.county ? `${store.META.counties[state.county].name}各里` : '全國鄉鎮市區';
   const html = `<h2>${esc(title)}排行</h2>
-    <div class="sub">${METRIC[metric()]}・${esc(isAge(metric()) ? store.META.age.label : tl.on ? frameLabel(curFrame()).join(' ') : period().label)}・共 ${items.length} 筆</div>
+    <div class="sub">${metricLabel()}・${esc(isAge(metric()) && !ageChange() ? store.META.age.label : tl.on ? frameLabel(curFrame()).join(' ') : period().label)}・共 ${items.length} 筆</div>
     <div class="list-tabs"><div class="seg" id="seg-sort">
       <button data-v="desc" aria-checked="${state.sort === 'desc'}">由高到低</button>
       <button data-v="asc" aria-checked="${state.sort === 'asc'}">由低到高</button></div></div>
@@ -179,7 +194,7 @@ export function openAbout() {
       <li>${sw(RAMPS.mid)}<span><b>灰色</b>：接近 0，沒什麼變化</span></li>
       <li><i class="sw nd"></i><span><b>斜線</b>：沒有資料，例如期間內才新設的里</span></li>
     </ul>
-    <p class="hint">「年齡結構」例外：紅色是比例高於全國，藍色是低於全國。</p>
+    <p class="hint">例外：「出生」和「年齡結構（最新）」的灰色是全國的一般水準，紅色是高於、藍色是低於這個水準。</p>
 
     <h3>怎麼操作</h3>
     <ul class="howto">
@@ -196,7 +211,8 @@ export function openAbout() {
         <tr><th>人口增加</th><td>人口多了或少了多少<small>期末人口 − 期初人口（扣除村里界線調整）</small></td></tr>
         <tr><th>社會增加</th><td>搬進來比搬出去多多少<small>遷入 − 遷出，含跨縣市、跨區、同區跨里</small></td></tr>
         <tr><th>自然增加</th><td>出生比死亡多多少<small>人口增加 − 社會增加</small></td></tr>
-        <tr><th>年齡結構</th><td>老年、兒童人口占多少<small>65 歲以上、0–14 歲人口 ÷ 總人口（最新月份）</small></td></tr>
+        <tr><th>出生</th><td>生了多少小孩<small>出生數；出生率＝出生數 ÷ 期初人口，換算成每年每千人（‰）</small></td></tr>
+        <tr><th>年齡結構</th><td>老年、兒童人口占多少<small>65 歲以上、0–14 歲人口 ÷ 總人口；選「最新」看現況，選期間看增減了幾個百分點</small></td></tr>
       </table>
       <ul>
         <li><b>人數</b>是實際增減的人數，人口多的地方數字自然大；<b>比率</b>是除以期初人口，大小不同的地區也能比。</li>
@@ -233,7 +249,8 @@ export function openAbout() {
     <details>
       <summary>資料來源與注意事項</summary>
       <ul>
-        <li><b>人口</b>：${ext('https://www.ris.gov.tw/app/portal/346', '內政部戶政司')}戶籍人口統計開放資料，民國 107 年 1 月起（ODRP013 人口、ODRP011 遷入遷出、ODRP014 年齡）。</li>
+        <li><b>人口</b>：${ext('https://www.ris.gov.tw/app/portal/346', '內政部戶政司')}戶籍人口統計開放資料，民國 107 年 1 月起（ODRP013 人口、ODRP011 遷入遷出、ODRP012／ODRP060 出生與死亡、ODRP014 年齡）。</li>
+        ${store.META.birthsEstimated?.length ? `<li>出生與死亡：戶政司沒有提供 ${store.META.birthsEstimated.join('、')}的資料，這幾個月以前後月份的平均估算。</li>` : ''}
         <li><b>界圖</b>：內政部國土測繪中心村里界圖，經 pdmaptw 簡化。</li>
         <li><b>授權</b>：政府資料開放授權條款。原始資料與程式公開在 ${ext('https://github.com/yyc1217/taiwan-population-heatmap', 'GitHub')}，可自由下載使用。</li>
         <li>戶籍人口不等於實際居住人口，例如在外地工作或讀書、但戶籍沒有遷的人。</li>

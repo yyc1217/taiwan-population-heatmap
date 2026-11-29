@@ -1,6 +1,6 @@
 // Shared state (page state, playback state, caches, the mutable store) and helpers that read it.
 import { zoomIdentity } from 'd3-zoom';
-import { METRIC_OF, isAge, isCount } from './constants.js';
+import { METRIC, METRIC_OF, isAge, isCount } from './constants.js';
 
 export const state = {
   county: null, // null = national view, else county code e.g. "68000"
@@ -14,6 +14,7 @@ export const state = {
   selected: null,
   sort: 'desc',
   labels: true, // show county / town / village names on the map
+  ageLatest: true, // 年齡結構: the latest shares (true) or their change over the period (false)
 };
 
 // remember the name toggle per viewer; storage may be unavailable (private mode etc.)
@@ -61,11 +62,19 @@ export const period = () => store.META.periods[state.period];
 export const metric = () => METRIC_OF[state.kind][state.unit];
 
 export const fmtShare = (v) => (v == null ? '—' : `${(v * 100).toFixed(1)}%`);
+// change of a share, in percentage points
+export const fmtPts = (v, digits = 1) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v * 100).toFixed(digits)} 百分點`);
+export const fmtRate = (v) => (v == null ? '—' : `${v.toFixed(1)}‰`);
+// 年齡結構 shows a change (period / playback) rather than the latest shares
+export const ageChange = () => state.kind === 'a' && (tl.on || !state.ageLatest);
+export const metricLabel = (m = metric()) => (isAge(m) && ageChange() ? `${METRIC[m]}變化` : METRIC[m]);
 
-export const fmtVal = (v, m = metric()) => (isAge(m) ? fmtShare(v) : isCount(m) ? fmtDelta(v) : fmtPct(v));
+export const fmtVal = (v, m = metric()) =>
+  m === 'b' ? fmtInt(v == null ? v : Math.round(v)) : m === 'br' ? fmtRate(v) : isAge(m) ? (ageChange() ? fmtPts(v) : fmtShare(v)) : isCount(m) ? fmtDelta(v) : fmtPct(v);
 
 // legend limits are rounded, so print them without a trailing ".0"
-export const fmtLimit = (v, m = metric()) => (isAge(m) ? `${Math.round(v * 100)}%` : isCount(m) ? fmtDelta(v) : fmtPct(v).replace('.0%', '%'));
+export const fmtLimit = (v, m = metric()) =>
+  m === 'b' ? fmtInt(Math.round(v)) : m === 'br' ? `${+v.toFixed(1)}‰` : isAge(m) ? (ageChange() ? fmtPts(v, Number.isInteger(+(v * 100).toFixed(1)) ? 0 : 1) : `${Math.round(v * 100)}%`) : isCount(m) ? fmtDelta(v) : fmtPct(v).replace('.0%', '%');
 
 export const rocLabel = (ym) => `${+ym.slice(0, -2)}年${+ym.slice(-2)}月`;
 

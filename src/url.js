@@ -6,7 +6,7 @@ import { ccOf, period, state, store, tl } from './state.js';
 // place = county (#68000) or town (#68000020) code, empty for the national map; a layer lists
 // the towns added for comparison, joined by '.'.
 export function settingsQuery() {
-  const q = new URLSearchParams({ k: state.kind, u: state.unit, p: period().id, b: state.base });
+  const q = new URLSearchParams({ k: state.kind, u: state.unit, p: state.kind === 'a' && state.ageLatest ? 'latest' : period().id, b: state.base });
   if (tl.on) q.set('tl', `${tl.mode}.${tl.step}.${tl.frame}`);
   return q.toString();
 }
@@ -27,6 +27,7 @@ export function readHash() {
   const q = new URLSearchParams(query);
   state.kind = METRIC_OF[q.get('k')] ? q.get('k') : 'p';
   state.unit = ['n', 'r'].includes(q.get('u')) ? q.get('u') : 'n';
+  state.ageLatest = !q.get('p') || q.get('p') === 'latest'; // 年齡結構: latest shares unless a period is given
   const pi = store.META.periods.findIndex((x) => x.id === (q.get('p') ?? '5y'));
   state.period = pi >= 0 ? pi : Math.max(0, store.META.periods.findIndex((x) => x.id === '5y'));
   state.base = ['national', 'county', 'town', 'compare'].includes(q.get('b')) ? q.get('b') : 'national';

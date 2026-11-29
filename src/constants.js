@@ -3,16 +3,20 @@ import { geoArea, geoCentroid } from 'd3-geo';
 
 export const F = { ps: 0, pe: 1, nat: 2, soc: 3, adj: 4, g: 5, s: 6 };
 
-export const METRIC = { n: '人口增加數', g: '人口增長率', c: '社會增加數', s: '社會增加率', z: '自然增加數', x: '自然增加率', o: '65歲以上人口比例', y: '0–14歲人口比例' };
+export const METRIC = { b: '出生數', br: '出生率',  n: '人口增加數', g: '人口增長率', c: '社會增加數', s: '社會增加率', z: '自然增加數', x: '自然增加率', o: '65歲以上人口比例', y: '0–14歲人口比例' };
 
 // kind × unit -> metric; for the age structure (a) the "unit" picks the age group
-export const METRIC_OF = { p: { n: 'n', r: 'g' }, s: { n: 'c', r: 's' }, z: { n: 'z', r: 'x' }, a: { n: 'o', r: 'y' } };
+export const METRIC_OF = { p: { n: 'n', r: 'g' }, s: { n: 'c', r: 's' }, z: { n: 'z', r: 'x' }, b: { n: 'b', r: 'br' }, a: { n: 'o', r: 'y' } };
 
 export const isCount = (m) => m === 'n' || m === 'c' || m === 'z';
 
 export const isAge = (m) => m === 'o' || m === 'y';
 
-// value of metric m for a packed record [ps, pe, nat, soc, adj, g, s] (age records: see ageRec)
+// births: count and crude birth rate (‰ a year); never negative, so coloured around a typical value
+export const isBirth = (m) => m === 'b' || m === 'br';
+
+// value of metric m for a packed record [ps, pe, nat, soc, adj, g, s, births, birth rate, deaths]
+// (age records: see ageRec)
 // z / x: natural increase (births − deaths, rec[2]) and its rate
 export const val = (rec, m) => {
   if (rec == null) return null;
@@ -21,14 +25,25 @@ export const val = (rec, m) => {
     case 'c': return rec[3];
     case 'z': return rec[2];
     case 'x': return rec[2] / rec[0];
-    case 'o': return rec[7];
-    case 'y': return rec[8];
+    case 'b': return rec[7];
+    case 'br': return rec[8];
+    case 'o': return rec[11];
+    case 'y': return rec[12];
     default: return rec[F[m]];
   }
 };
 
-// age record from [population, 65+, 0–14]: shaped like a period record so lists and ranks work
-export const ageRec = (a) => (a && a[0] > 0 ? [a[0], a[0], 0, 0, 0, 0, 0, a[1] / a[0], a[2] / a[0], a[1], a[2]] : null);
+// age record from [population, 65+, 0–14], shaped like a period record so lists and ranks work:
+// [11] / [12] are the 65+ / 0–14 shares, or, given a base [population, 65+, 0–14], their change
+// in share points; [13] [14] counts; [15] [16] shares now; [17] [18] shares at the base
+export function ageRec(a, a0) {
+  if (!a || !(a[0] > 0)) return null;
+  const o = a[1] / a[0], y = a[2] / a[0];
+  if (a0 === undefined) return [a[0], a[0], 0, 0, 0, 0, 0, 0, 0, 0, 0, o, y, a[1], a[2], o, y, null, null];
+  if (!a0 || !(a0[0] > 0)) return null; // no base: change unknown
+  const o0 = a0[1] / a0[0], y0 = a0[2] / a0[0];
+  return [a0[0], a[0], 0, 0, 0, 0, 0, 0, 0, 0, 0, o - o0, y - y0, a[1], a[2], o, y, o0, y0];
+}
 
 export const INSETS = { '09007': '連江縣', '09020': '金門縣' };
 

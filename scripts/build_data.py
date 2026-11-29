@@ -27,6 +27,7 @@ TOWN_ALIAS = {"64000051": "64000050", "64000052": "64000050", "64000121": "64000
 ZH_KEYS = {
     "統計年月": "statistic_yyymm", "區域別代碼": "district_code", "區域別": "site_id", "村里名稱": "village",
     "人口數_合計": "people_total", "人口數": "people_total", "總計": "people_total",
+    "出生數": "birth_total", "死亡數": "death_total",
     "遷入人數_合計_男": "in_total_m", "遷入人數_合計_女": "in_total_f",
     "遷出人數_合計_男": "out_total_m", "遷出人數_合計_女": "out_total_f",
     "住址變更人數_入_男": "in_migrants_m", "住址變更人數_入_女": "in_migrants_f",
@@ -59,6 +60,40 @@ def load(ds, ym):
     if rows and "district_code" not in rows[0]:  # some months are published with Chinese field names
         rows = [{ZH_KEYS.get(k, k): v for k, v in r.items()} for r in rows]
     return rows
+
+
+BIRTH_SOURCES = ("ODRP012", "ODRP060")  # 107/01–109/08, then 109/09 onwards
+
+
+def load_births(ym):
+    """{village code: (births, deaths)} for one month, or None if neither dataset has it."""
+    for ds in BIRTH_SOURCES:
+        if os.path.exists(os.path.join(RAW, ds, f"{ym}.csv.gz")):
+            out = {}
+            for r in load(ds, ym):
+                deaths = int(r["death_total"]) if "death_total" in r else int(r["death_m"]) + int(r["death_f"])
+                out[r["district_code"]] = (int(r["birth_total"]), deaths)
+            return out
+    return None
+
+
+def births_series(months):
+    """month -> {village: (births, deaths)} for the given months. Months the API lacks (111/03,
+    113/08) are estimated per village as the mean of the nearest earlier and later months.
+    Returns (data, estimated months)."""
+    data = {m: load_births(m) for m in months}
+    est = [m for m in months if data[m] is None]
+    known = [m for m in months if data[m] is not None]
+    for m in est:
+        before = next((data[k] for k in reversed(known) if k < m), None)
+        after = next((data[k] for k in known if k > m), None)
+        near = [x for x in (before, after) if x]
+        codes = set().union(*[set(x) for x in near]) if near else set()
+        data[m] = {
+            c: tuple(round(sum(x[c][j] for x in near if c in x) / sum(1 for x in near if c in x)) for j in (0, 1))
+            for c in codes
+        }
+    return data, est
 
 
 def num(r, k):
@@ -102,14 +137,22 @@ def main():
     months = months_between(FIRST, end)
     cum_social = {FIRST: defaultdict(int)}
     cum_adj = {FIRST: defaultdict(int)}
+    cum_birth = {FIRST: defaultdict(int)}
+    cum_death = {FIRST: defaultdict(int)}
+    births, births_est = births_series(months)
     prev = FIRST
     for ym in months:
         cs, ca = defaultdict(int, cum_social[prev]), defaultdict(int, cum_adj[prev])
+        cb, cd = defaultdict(int, cum_birth[prev]), defaultdict(int, cum_death[prev])
         for r in load("ODRP011", ym):
             c = r["district_code"]
             cs[c] += num(r, "in_total") - num(r, "out_total") + num(r, "in_migrants") - num(r, "out_migrants")
             ca[c] += num(r, "vlg_chg_add") - num(r, "vlg_chg_dec")
+        for c, (b, d) in births[ym].items():
+            cb[c] += b
+            cd[c] += d
         cum_social[ym], cum_adj[ym] = cs, ca
+        cum_birth[ym], cum_death[ym] = cb, cd
         prev = ym
 
     def stats_for(codes_by_unit, s):
@@ -125,10 +168,15 @@ def main():
                 res[unit] = None  # village did not exist at the start of the period
                 continue
             natural = pop_e - pop_s - social - adj
+            born = sum(cum_birth[end].get(c, 0) - cum_birth[s].get(c, 0) for c in codes)
+            died = sum(cum_death[end].get(c, 0) - cum_death[s].get(c, 0) for c in codes)
+            years = len(months_between(s, end)) / 12
             res[unit] = {
                 "ps": pop_s, "pe": pop_e, "soc": social, "nat": natural, "adj": adj,
                 "g": round((pop_e - pop_s - adj) / pop_s, 6),
                 "s": round(social / pop_s, 6),
+                # births / deaths, and the crude birth rate: births per 1,000 people per year
+                "b": born, "d": died, "br": round(born * 1000 / pop_s / years, 3),
             }
         return res
 
@@ -166,6 +214,14 @@ def main():
         for key, fn in get.items():
             v = [fn(r) for r in recs if r and r["ps"] >= MIN_POP]
             out[key] = {"lo": pct(v, 0.05), "hi": pct(v, 0.95), "n": len(v)}
+        # births are never negative, so their colours centre on a typical value instead of 0:
+        # the median for the count, the overall rate of the set for the birth rate
+        rs = [r for r in recs if r and r["ps"] >= MIN_POP]
+        v = [r["b"] for r in rs]
+        out["b"] = {"lo": pct(v, 0.05), "hi": pct(v, 0.95), "c": pct(v, 0.5), "n": len(v)}
+        v = [r["br"] for r in rs]
+        c = sum(r["br"] * r["ps"] for r in rs) / sum(r["ps"] for r in rs) if rs else 0
+        out["br"] = {"lo": pct(v, 0.05), "hi": pct(v, 0.95), "c": round(c, 3), "n": len(v)}
         return out
 
     scales = {"town": {}, "village": {"national": {}}}
@@ -191,14 +247,21 @@ def main():
         return n[:3]
 
     def pack(rec):
-        return None if rec is None else [rec["ps"], rec["pe"], rec["nat"], rec["soc"], rec["adj"], rec["g"], rec["s"]]
+        # [期初, 期末, 自然增加, 社會增加, 村里調整, 增長率, 社會增加率, 出生, 出生率‰/年, 死亡]
+        return None if rec is None else [rec["ps"], rec["pe"], rec["nat"], rec["soc"], rec["adj"], rec["g"], rec["s"], rec["b"], rec["br"], rec["d"]]
 
-    # --- age structure (ODRP014, single-year ages) for the latest month that has it
-    age_month = max((f[:5] for f in os.listdir(os.path.join(RAW, "ODRP014")) if f.endswith(".csv.gz") and f[:5] <= end), default=None) \
-        if os.path.isdir(os.path.join(RAW, "ODRP014")) else None
-    age = {}  # village code -> [population, 65+, 0-14]
-    if age_month:
-        for r in load("ODRP014", age_month):
+    # --- age structure (ODRP014, single-year ages): the latest month, and each period start for
+    # the change in the 65+ / 0-14 shares
+    age_dir = os.path.join(RAW, "ODRP014")
+    age_files = sorted(f[:5] for f in os.listdir(age_dir) if f.endswith(".csv.gz")) if os.path.isdir(age_dir) else []
+    age_month = max((m for m in age_files if m <= end), default=None)
+
+    def age_at(ym):
+        """village code -> [population, 65+, 0-14] for a month (empty if not downloaded)."""
+        out = {}
+        if ym not in age_files:
+            return out
+        for r in load("ODRP014", ym):
             old = young = 0
             for k, v in r.items():
                 if k.startswith("people_age_"):
@@ -208,10 +271,15 @@ def main():
                         old += int(v)
                     elif a <= 14:
                         young += int(v)
-            age[r["district_code"]] = [int(r["people_total"]), old, young]
+            out[r["district_code"]] = [int(r["people_total"]), old, young]
+        return out
 
-    def age_of(codes):
-        rows = [age[c] for c in codes if c in age]
+    age = age_at(age_month) if age_month else {}
+    age_start = {p["id"]: age_at(p["start"]) for p in periods}  # empty when that month is missing
+
+    def age_of(codes, src=None):
+        src = age if src is None else src
+        rows = [src[c] for c in codes if c in src]
         return [sum(x[j] for x in rows) for j in range(3)] if rows else None
 
     def age_scale(recs):
@@ -220,6 +288,15 @@ def main():
             "o": {"lo": pct([a[1] / a[0] for a in recs], 0.05), "hi": pct([a[1] / a[0] for a in recs], 0.95)},
             "y": {"lo": pct([a[2] / a[0] for a in recs], 0.05), "hi": pct([a[2] / a[0] for a in recs], 0.95)},
         }
+
+    def change_scale(pairs):
+        """pairs of ([pop, 65+, 0-14] at start, at end): limits of the share change."""
+        pairs = [(a, b) for a, b in pairs if a and b and a[0] >= MIN_POP and b[0] > 0]
+        out = {}
+        for key, j in (("o", 1), ("y", 2)):
+            v = [b[j] / b[0] - a[j] / a[0] for a, b in pairs]
+            out[key] = {"lo": pct(v, 0.05), "hi": pct(v, 0.95)}
+        return out
 
     age_meta = None
     if age:
@@ -232,6 +309,14 @@ def main():
             "scales": {
                 "village": age_scale([age[c] for c in vill_codes if c in age]),
                 "town": age_scale([age_of(cs) for cs in units["town"].values()]),
+            },
+            # periods whose start month has age data: change in share points (end − start)
+            "change": {
+                p["id"]: {
+                    "village": change_scale([(age_start[p["id"]].get(c), age.get(c)) for c in vill_codes]),
+                    "town": change_scale([(age_of(cs, age_start[p["id"]]), age_of(cs)) for cs in units["town"].values()]),
+                }
+                for p in periods if age_start[p["id"]] and p["end"] == age_month
             },
         }
 
@@ -248,10 +333,13 @@ def main():
             for cc in sorted(units["county"])
         },
         "age": age_meta,
+        # births / deaths months the API lacks, estimated from the months either side
+        "birthsEstimated": [roc_label(m) for m in births_est],
         "source": "內政部戶政司 戶籍人口統計（ODRP011、ODRP013、ODRP014）",
     }
     for cc in meta["counties"]:
         meta["counties"][cc]["a"] = age_of(units["county"][cc])
+        meta["counties"][cc]["ah"] = [age_of(units["county"][cc], age_start[p["id"]]) for p in periods]
     with open(os.path.join(OUT, "meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, separators=(",", ":"))
 
@@ -260,7 +348,7 @@ def main():
     for c in vill_codes:
         village_count[TOWN_ALIAS.get(c[:8], c[:8])] += 1
     towns = {
-        t: {"n": town_name(t), "k": village_count[t], "a": age_of(units["town"][t]), "v": [pack(result["town"][p["id"]][t]) for p in periods]}
+        t: {"n": town_name(t), "k": village_count[t], "a": age_of(units["town"][t]), "ah": [age_of(units["town"][t], age_start[p["id"]]) for p in periods], "v": [pack(result["town"][p["id"]][t]) for p in periods]}
         for t in sorted(units["town"])
     }
     with open(os.path.join(OUT, "towns.json"), "w", encoding="utf-8") as f:
@@ -268,7 +356,7 @@ def main():
 
     for cc in COUNTIES:
         vill = {
-            c: {"n": names[c][1], "t": c[:8], "a": age.get(c), "v": [pack(result["village"][p["id"]].get(c)) for p in periods]}
+            c: {"n": names[c][1], "t": c[:8], "a": age.get(c), "ah": [age_start[p["id"]].get(c) for p in periods], "v": [pack(result["village"][p["id"]].get(c)) for p in periods]}
             for c in vill_codes
             if c.startswith(cc)
         }

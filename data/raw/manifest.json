@@ -526,6 +526,283 @@
    "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP011/11510"
   }
  },
+ "ODRP012": {
+  "10701": {
+   "fetched": "2026-11-29T10:46:17Z",
+   "rows": 7823,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10701"
+  },
+  "10702": {
+   "fetched": "2026-11-29T10:46:35Z",
+   "rows": 7823,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10702"
+  },
+  "10703": {
+   "fetched": "2026-11-29T10:46:56Z",
+   "rows": 7832,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10703"
+  },
+  "10704": {
+   "fetched": "2026-11-29T10:47:11Z",
+   "rows": 7758,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10704"
+  },
+  "10705": {
+   "fetched": "2026-11-29T10:47:24Z",
+   "rows": 7758,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10705"
+  },
+  "10706": {
+   "fetched": "2026-11-29T10:47:40Z",
+   "rows": 7761,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10706"
+  },
+  "10707": {
+   "fetched": "2026-11-29T10:47:56Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10707"
+  },
+  "10708": {
+   "fetched": "2026-11-29T10:48:10Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10708"
+  },
+  "10709": {
+   "fetched": "2026-11-29T10:48:26Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10709"
+  },
+  "10710": {
+   "fetched": "2026-11-29T10:48:38Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10710"
+  },
+  "10711": {
+   "fetched": "2026-11-29T10:48:51Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10711"
+  },
+  "10712": {
+   "fetched": "2026-11-29T10:49:03Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10712"
+  },
+  "10801": {
+   "fetched": "2026-11-29T10:49:17Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10801"
+  },
+  "10802": {
+   "fetched": "2026-11-29T10:49:31Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10802"
+  },
+  "10803": {
+   "fetched": "2026-11-29T10:49:46Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10803"
+  },
+  "10804": {
+   "fetched": "2026-11-29T10:50:08Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10804"
+  },
+  "10805": {
+   "fetched": "2026-11-29T10:50:22Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10805"
+  },
+  "10806": {
+   "fetched": "2026-11-29T10:50:36Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10806"
+  },
+  "10807": {
+   "fetched": "2026-11-29T10:50:49Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10807"
+  },
+  "10808": {
+   "fetched": "2026-11-29T10:51:01Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10808"
+  },
+  "10809": {
+   "fetched": "2026-11-29T10:51:13Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10809"
+  },
+  "10810": {
+   "fetched": "2026-11-29T10:51:26Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10810"
+  },
+  "10811": {
+   "fetched": "2026-11-29T10:51:40Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10811"
+  },
+  "10812": {
+   "fetched": "2026-11-29T10:51:53Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10812"
+  },
+  "10901": {
+   "fetched": "2026-11-29T10:52:05Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10901"
+  },
+  "10902": {
+   "fetched": "2026-11-29T10:52:21Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10902"
+  },
+  "10903": {
+   "fetched": "2026-11-29T10:52:35Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10903"
+  },
+  "10904": {
+   "fetched": "2026-11-29T10:52:48Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10904"
+  },
+  "10905": {
+   "fetched": "2026-11-29T10:53:00Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10905"
+  },
+  "10906": {
+   "fetched": "2026-11-29T10:53:12Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10906"
+  },
+  "10907": {
+   "fetched": "2026-11-29T10:53:23Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10907"
+  },
+  "10908": {
+   "fetched": "2026-11-29T10:53:37Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/10908"
+  },
+  "11211": {
+   "fetched": "2026-11-29T11:08:39Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/11211"
+  },
+  "11312": {
+   "fetched": "2026-11-29T11:10:41Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/11312"
+  },
+  "11402": {
+   "fetched": "2026-11-29T11:11:02Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/11402"
+  },
+  "11403": {
+   "fetched": "2026-11-29T11:11:16Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/11403"
+  },
+  "11404": {
+   "fetched": "2026-11-29T11:11:45Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/11404"
+  },
+  "11405": {
+   "fetched": "2026-11-29T11:11:59Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/11405"
+  },
+  "11406": {
+   "fetched": "2026-11-29T11:12:12Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/11406"
+  },
+  "11407": {
+   "fetched": "2026-11-29T11:12:25Z",
+   "rows": 7749,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/11407"
+  },
+  "11408": {
+   "fetched": "2026-11-29T11:12:37Z",
+   "rows": 7749,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/11408"
+  },
+  "11409": {
+   "fetched": "2026-11-29T11:12:51Z",
+   "rows": 7749,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/11409"
+  },
+  "11410": {
+   "fetched": "2026-11-29T11:13:03Z",
+   "rows": 7750,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/11410"
+  },
+  "11411": {
+   "fetched": "2026-11-29T11:13:16Z",
+   "rows": 7750,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/11411"
+  },
+  "11412": {
+   "fetched": "2026-11-29T11:13:29Z",
+   "rows": 7752,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/11412"
+  },
+  "11501": {
+   "fetched": "2026-11-29T11:13:41Z",
+   "rows": 7752,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/11501"
+  },
+  "11502": {
+   "fetched": "2026-11-29T11:13:54Z",
+   "rows": 7752,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/11502"
+  },
+  "11503": {
+   "fetched": "2026-11-29T11:14:06Z",
+   "rows": 7769,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/11503"
+  },
+  "11504": {
+   "fetched": "2026-11-29T11:14:17Z",
+   "rows": 7771,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/11504"
+  },
+  "11505": {
+   "fetched": "2026-11-29T11:14:30Z",
+   "rows": 7770,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/11505"
+  },
+  "11506": {
+   "fetched": "2026-11-29T11:14:43Z",
+   "rows": 7771,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/11506"
+  },
+  "11507": {
+   "fetched": "2026-11-29T11:14:57Z",
+   "rows": 7781,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/11507"
+  },
+  "11508": {
+   "fetched": "2026-11-29T11:15:10Z",
+   "rows": 7781,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/11508"
+  },
+  "11509": {
+   "fetched": "2026-11-29T11:15:24Z",
+   "rows": 7781,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/11509"
+  },
+  "11510": {
+   "fetched": "2026-11-29T11:15:39Z",
+   "rows": 7781,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP012/11510"
+  }
+ },
  "ODRP013": {
   "10701": {
    "fetched": "2026-11-29T02:21:09Z",
@@ -1059,10 +1336,380 @@
   }
  },
  "ODRP014": {
+  "10701": {
+   "fetched": "2026-11-29T10:54:20Z",
+   "rows": 7823,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP014/10701"
+  },
+  "10712": {
+   "fetched": "2026-11-29T10:55:05Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP014/10712"
+  },
+  "10812": {
+   "fetched": "2026-11-29T10:55:47Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP014/10812"
+  },
+  "10912": {
+   "fetched": "2026-11-29T10:56:32Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP014/10912"
+  },
+  "11010": {
+   "fetched": "2026-11-29T10:57:20Z",
+   "rows": 7734,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP014/11010"
+  },
+  "11012": {
+   "fetched": "2026-11-29T10:58:03Z",
+   "rows": 7734,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP014/11012"
+  },
+  "11112": {
+   "fetched": "2026-11-29T10:58:49Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP014/11112"
+  },
+  "11210": {
+   "fetched": "2026-11-29T10:59:32Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP014/11210"
+  },
+  "11212": {
+   "fetched": "2026-11-29T11:00:11Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP014/11212"
+  },
+  "11312": {
+   "fetched": "2026-11-29T11:00:52Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP014/11312"
+  },
+  "11410": {
+   "fetched": "2026-11-29T11:01:31Z",
+   "rows": 7750,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP014/11410"
+  },
+  "11412": {
+   "fetched": "2026-11-29T11:02:14Z",
+   "rows": 7752,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP014/11412"
+  },
   "11510": {
    "fetched": "2026-11-29T08:07:26Z",
    "rows": 7781,
    "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP014/11510"
   }
+ },
+ "ODRP060": {
+  "10909": {
+   "fetched": "2026-11-29T11:02:48Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/10909"
+  },
+  "10910": {
+   "fetched": "2026-11-29T11:02:56Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/10910"
+  },
+  "10911": {
+   "fetched": "2026-11-29T11:03:06Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/10911"
+  },
+  "10912": {
+   "fetched": "2026-11-29T11:03:15Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/10912"
+  },
+  "11001": {
+   "fetched": "2026-11-29T11:03:23Z",
+   "rows": 7760,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11001"
+  },
+  "11002": {
+   "fetched": "2026-11-29T11:03:30Z",
+   "rows": 7761,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11002"
+  },
+  "11003": {
+   "fetched": "2026-11-29T11:03:39Z",
+   "rows": 7761,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11003"
+  },
+  "11004": {
+   "fetched": "2026-11-29T11:03:49Z",
+   "rows": 7761,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11004"
+  },
+  "11005": {
+   "fetched": "2026-11-29T11:03:58Z",
+   "rows": 7761,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11005"
+  },
+  "11006": {
+   "fetched": "2026-11-29T11:04:07Z",
+   "rows": 7761,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11006"
+  },
+  "11007": {
+   "fetched": "2026-11-29T11:04:16Z",
+   "rows": 7761,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11007"
+  },
+  "11008": {
+   "fetched": "2026-11-29T11:04:27Z",
+   "rows": 7761,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11008"
+  },
+  "11009": {
+   "fetched": "2026-11-29T11:04:35Z",
+   "rows": 7741,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11009"
+  },
+  "11010": {
+   "fetched": "2026-11-29T11:04:45Z",
+   "rows": 7734,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11010"
+  },
+  "11011": {
+   "fetched": "2026-11-29T11:04:54Z",
+   "rows": 7734,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11011"
+  },
+  "11012": {
+   "fetched": "2026-11-29T11:05:02Z",
+   "rows": 7734,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11012"
+  },
+  "11101": {
+   "fetched": "2026-11-29T11:05:12Z",
+   "rows": 7734,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11101"
+  },
+  "11102": {
+   "fetched": "2026-11-29T11:05:20Z",
+   "rows": 7734,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11102"
+  },
+  "11104": {
+   "fetched": "2026-11-29T11:05:28Z",
+   "rows": 7746,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11104"
+  },
+  "11105": {
+   "fetched": "2026-11-29T11:05:38Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11105"
+  },
+  "11106": {
+   "fetched": "2026-11-29T11:05:46Z",
+   "rows": 7747,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11106"
+  },
+  "11107": {
+   "fetched": "2026-11-29T11:06:06Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11107"
+  },
+  "11108": {
+   "fetched": "2026-11-29T11:06:14Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11108"
+  },
+  "11109": {
+   "fetched": "2026-11-29T11:06:23Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11109"
+  },
+  "11110": {
+   "fetched": "2026-11-29T11:06:31Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11110"
+  },
+  "11111": {
+   "fetched": "2026-11-29T11:06:41Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11111"
+  },
+  "11112": {
+   "fetched": "2026-11-29T11:06:50Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11112"
+  },
+  "11201": {
+   "fetched": "2026-11-29T11:06:59Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11201"
+  },
+  "11202": {
+   "fetched": "2026-11-29T11:07:07Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11202"
+  },
+  "11203": {
+   "fetched": "2026-11-29T11:07:16Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11203"
+  },
+  "11204": {
+   "fetched": "2026-11-29T11:07:32Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11204"
+  },
+  "11205": {
+   "fetched": "2026-11-29T11:07:41Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11205"
+  },
+  "11206": {
+   "fetched": "2026-11-29T11:07:51Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11206"
+  },
+  "11207": {
+   "fetched": "2026-11-29T11:07:59Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11207"
+  },
+  "11208": {
+   "fetched": "2026-11-29T11:08:09Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11208"
+  },
+  "11209": {
+   "fetched": "2026-11-29T11:08:19Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11209"
+  },
+  "11210": {
+   "fetched": "2026-11-29T11:08:27Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11210"
+  },
+  "11212": {
+   "fetched": "2026-11-29T11:08:48Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11212"
+  },
+  "11301": {
+   "fetched": "2026-11-29T11:08:59Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11301"
+  },
+  "11302": {
+   "fetched": "2026-11-29T11:09:08Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11302"
+  },
+  "11303": {
+   "fetched": "2026-11-29T11:09:17Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11303"
+  },
+  "11304": {
+   "fetched": "2026-11-29T11:09:26Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11304"
+  },
+  "11305": {
+   "fetched": "2026-11-29T11:09:34Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11305"
+  },
+  "11306": {
+   "fetched": "2026-11-29T11:09:45Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11306"
+  },
+  "11307": {
+   "fetched": "2026-11-29T11:09:53Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11307"
+  },
+  "11308": {
+   "fetched": "2026-11-29T11:10:03Z",
+   "rows": 7747,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11308"
+  },
+  "11309": {
+   "fetched": "2026-11-29T11:10:11Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11309"
+  },
+  "11310": {
+   "fetched": "2026-11-29T11:10:19Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11310"
+  },
+  "11311": {
+   "fetched": "2026-11-29T11:10:29Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11311"
+  },
+  "11401": {
+   "fetched": "2026-11-29T11:10:50Z",
+   "rows": 7748,
+   "url": "https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP060/11401"
+  }
+ },
+ "_missing": {
+  "ODRP012": [
+   "10909",
+   "10910",
+   "10911",
+   "10912",
+   "11001",
+   "11002",
+   "11003",
+   "11004",
+   "11005",
+   "11006",
+   "11007",
+   "11008",
+   "11009",
+   "11010",
+   "11011",
+   "11012",
+   "11101",
+   "11102",
+   "11103",
+   "11104",
+   "11105",
+   "11106",
+   "11107",
+   "11108",
+   "11109",
+   "11110",
+   "11111",
+   "11112",
+   "11201",
+   "11202",
+   "11203",
+   "11204",
+   "11205",
+   "11206",
+   "11207",
+   "11208",
+   "11209",
+   "11210",
+   "11212",
+   "11301",
+   "11302",
+   "11303",
+   "11304",
+   "11305",
+   "11306",
+   "11307",
+   "11308",
+   "11309",
+   "11310",
+   "11311",
+   "11401"
+  ],
+  "ODRP060": [
+   "11103"
+  ]
  }
 }

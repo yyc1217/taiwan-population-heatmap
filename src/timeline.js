@@ -11,8 +11,16 @@ export function decodeSeries(e) {
   const s = new Array(N).fill(0), a = new Array(N).fill(0);
   e.s.forEach((v, k) => { s[e.i + 1 + k] = v; });
   for (const [k, v] of e.a) a[k] = v;
-  for (let k = 1; k < N; k++) { S[k] = S[k - 1] + s[k]; A[k] = A[k - 1] + a[k]; }
-  return { i: e.i, P, S, A };
+  // births / deaths per month (b / d), kept as cumulative counts
+  const B = new Array(N).fill(0), D = new Array(N).fill(0);
+  const bm = new Array(N).fill(0), dm = new Array(N).fill(0);
+  (e.b ?? []).forEach((v, k) => { bm[e.i + 1 + k] = v; });
+  (e.d ?? []).forEach((v, k) => { dm[e.i + 1 + k] = v; });
+  for (let k = 1; k < N; k++) {
+    S[k] = S[k - 1] + s[k]; A[k] = A[k - 1] + a[k];
+    B[k] = B[k - 1] + bm[k]; D[k] = D[k - 1] + dm[k];
+  }
+  return { i: e.i, P, S, A, B, D };
 }
 
 export async function ensureTimeline() {
@@ -25,7 +33,16 @@ export async function ensureTimeline() {
     for (const [c, e] of Object.entries(raw)) if (e) out[c] = decodeSeries(e);
     tlCache[key] = out;
   }));
+  // yearly age structure, only for 年齡結構
+  if (state.kind === 'a') {
+    await Promise.all(keys.filter((k) => !tlCache[`age:${k}`]).map(async (key) => {
+      tlCache[`age:${key}`] = await getJSON(`data/timeline/age/${key}.json`);
+    }));
+  }
 }
+
+// [population, 65+, 0–14] per year (aligned to TLMETA.ageMonths) for a village or a town
+export const ageSeriesOf = (code) => tlCache[`age:${state.county ? ccOf(code) : 'towns'}`]?.[code];
 
 export const seriesOf = (code) => (state.county ? tlCache[ccOf(code)] : tlCache.towns)?.[code];
 
@@ -55,7 +72,9 @@ export function tlRec(se, m, b) {
   const pb = se.P[b], pm = se.P[m];
   if (pb == null || pm == null || pb <= 0) return null;
   const adj = se.A[m] - se.A[b], soc = se.S[m] - se.S[b];
-  return [pb, pm, pm - pb - soc - adj, soc, adj, (pm - pb - adj) / pb, soc / pb];
+  const born = se.B[m] - se.B[b], died = se.D[m] - se.D[b];
+  const br = m > b ? (born * 1000 * 12) / pb / (m - b) : 0; // births per 1,000 a year
+  return [pb, pm, pm - pb - soc - adj, soc, adj, (pm - pb - adj) / pb, soc / pb, born, br, died];
 }
 
 export function frameLabel([m, q]) {

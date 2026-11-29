@@ -4,7 +4,7 @@ import { feature, neighbors } from 'topojson-client';
 import { MAX_VILLAGES, METRIC, TOOLS, ageRec, isAge, mainPart, val } from './constants.js';
 import { size } from './map.js';
 import { openSheet } from './sheet.js';
-import { $, cache, ccOf, esc, fmtInt, fmtShare, fmtVal, metric, period, rocLabel, shownTowns, state, store, tl, tlCache } from './state.js';
+import { $, ageChange, cache, ccOf, esc, fmtInt, fmtPts, fmtShare, fmtVal, metric, metricLabel, period, rocLabel, shownTowns, state, store, tl, tlCache } from './state.js';
 import { curFrame, frameLabel, tlBase, tlRec } from './timeline.js';
 import { hashOf } from './url.js';
 
@@ -139,16 +139,23 @@ export function aggRec(towns, isCounty) {
     const sers = (isCounty ? Object.keys(store.TOWNS).filter((t) => t.startsWith(isCounty)) : towns).map((t) => tlCache.towns?.[t]).filter(Boolean);
     if (!sers.length) return null;
     const N = store.TLMETA.months.length;
-    const sum = { i: 0, P: new Array(N).fill(0), S: new Array(N).fill(0), A: new Array(N).fill(0) };
-    for (const se of sers) for (let k = 0; k < N; k++) { sum.P[k] += se.P[k] ?? 0; sum.S[k] += se.S[k]; sum.A[k] += se.A[k]; }
+    const z = () => new Array(N).fill(0);
+    const sum = { i: 0, P: z(), S: z(), A: z(), B: z(), D: z() };
+    for (const se of sers) for (let k = 0; k < N; k++) {
+      sum.P[k] += se.P[k] ?? 0; sum.S[k] += se.S[k]; sum.A[k] += se.A[k]; sum.B[k] += se.B[k]; sum.D[k] += se.D[k];
+    }
     const [m, q] = curFrame();
     return tlRec(sum, m, tlBase(sum, q));
   }
   if (isCounty) return store.META.counties[isCounty].v[state.period];
   const recs = towns.map((t) => store.TOWNS[t]?.v[state.period]).filter(Boolean);
   if (!recs.length) return null;
-  const r = [0, 0, 0, 0, 0].map((_, j) => recs.reduce((s, x) => s + x[j], 0));
-  return [...r, (r[1] - r[0] - r[4]) / r[0], r[3] / r[0]];
+  const add = (j) => recs.reduce((s, x) => s + (x[j] ?? 0), 0);
+  const r = [0, 1, 2, 3, 4].map(add);
+  const born = add(7), died = add(9);
+  const p = period();
+  const years = ((+p.end.slice(0, -2) - +p.start.slice(0, -2)) * 12 + (+p.end.slice(-2) - +p.start.slice(-2))) / 12;
+  return [...r, (r[1] - r[0] - r[4]) / r[0], r[3] / r[0], born, (born * 1000) / r[0] / years, died];
 }
 
 export function openCompare(keepScroll = false) {
@@ -160,17 +167,32 @@ export function openCompare(keepScroll = false) {
   }
   const m = metric();
   if (isAge(m)) {
-    // age structure: sum [population, 65+, 0–14] of the towns (or the county)
+    // age structure: sum [population, 65+, 0–14] of the towns (or the county), now and at the base
     const sumAge = (as) => (as.length ? [0, 1, 2].map((j) => as.reduce((t, a) => t + a[j], 0)) : null);
-    const ageOf = (u) => ageRec(u.county ? store.META.counties[u.county].a : sumAge(u.towns.map((t) => store.TOWNS[t]?.a).filter(Boolean)));
-    for (const u of units) u.rec = ageOf(u);
+    const townsOf = (u) => (u.county ? Object.keys(store.TOWNS).filter((t) => t.startsWith(u.county)) : u.towns);
+    for (const u of units) {
+      if (tl.on) {
+        const ks = store.TLMETA.ageMonths, [fm, q] = curFrame();
+        const i = ks.indexOf(fm), b = tl.mode === 'cum' ? 0 : ks.indexOf(q);
+        const sers = townsOf(u).map((t) => tlCache['age:towns']?.[t]).filter(Boolean);
+        u.rec = i < 0 || b < 0 ? null : ageRec(sumAge(sers.map((x) => x[i]).filter(Boolean)), sumAge(sers.map((x) => x[b]).filter(Boolean)));
+      } else {
+        const src = u.county ? [store.META.counties[u.county]] : u.towns.map((t) => store.TOWNS[t]);
+        const now = sumAge(src.map((d) => d?.a).filter(Boolean));
+        u.rec = ageChange() ? ageRec(now, sumAge(src.map((d) => d?.ah?.[state.period]).filter(Boolean))) : ageRec(now);
+      }
+    }
   }
   units.sort((a, b) => (val(b.rec, m) ?? -Infinity) - (val(a.rec, m) ?? -Infinity));
-  const cols = isAge(m)
-    ? [['總人口', (r) => fmtInt(r[0])], ['65歲以上', (r) => fmtInt(r[9])], ['65歲以上比例', (r) => fmtShare(r[7]), 'o'], ['0–14歲比例', (r) => fmtShare(r[8]), 'y']]
+  const cols = isAge(m) && ageChange()
+    ? [['65歲以上比例', (r) => `${fmtShare(r[17])} → ${fmtShare(r[15])}`], ['65歲以上變化', (r) => fmtPts(r[11]), 'o'], ['0–14歲比例', (r) => `${fmtShare(r[18])} → ${fmtShare(r[16])}`], ['0–14歲變化', (r) => fmtPts(r[12]), 'y']]
+    : isAge(m)
+    ? [['總人口', (r) => fmtInt(r[0])], ['65歲以上', (r) => fmtInt(r[13])], ['65歲以上比例', (r) => fmtShare(r[11]), 'o'], ['0–14歲比例', (r) => fmtShare(r[12]), 'y']]
+    : state.kind === 'b'
+    ? [['期初人口', (r) => fmtInt(r[0])], ['出生數', (r) => fmtVal(r[7], 'b'), 'b'], ['出生率', (r) => fmtVal(r[8], 'br'), 'br'], ['死亡數', (r) => fmtInt(r[9])], ['自然增加數', (r) => fmtVal(val(r, 'z'), 'z'), 'z']]
     : [['期初人口', (r) => fmtInt(r[0])], ['期末人口', (r) => fmtInt(r[1])], ['人口增加數', (r) => fmtVal(val(r, 'n'), 'n'), 'n'], ['人口增長率', (r) => fmtVal(val(r, 'g'), 'g'), 'g'], ['社會增加數', (r) => fmtVal(val(r, 'c'), 'c'), 'c'], ['社會增加率', (r) => fmtVal(val(r, 's'), 's'), 's'], ['自然增加數', (r) => fmtVal(val(r, 'z'), 'z'), 'z'], ['自然增加率', (r) => fmtVal(val(r, 'x'), 'x'), 'x']];
-  const when = isAge(m) ? `資料時間 ${store.META.age.label}` : tl.on ? frameLabel(curFrame()).join(' ') : `${period().label}（${rocLabel(period().start)} → ${rocLabel(period().end)}）`;
-  openSheet(`<h2>比較表</h2><div class="sub">${esc(when)}・依${METRIC[m]}排序</div>
+  const when = isAge(m) && !ageChange() ? `資料時間 ${store.META.age.label}` : tl.on ? frameLabel(curFrame()).join(' ') : `${period().label}（${rocLabel(period().start)} → ${rocLabel(period().end)}）`;
+  openSheet(`<h2>比較表</h2><div class="sub">${esc(when)}・依${metricLabel(m)}排序</div>
     <div class="cmp-table"><table><thead><tr><th>區域</th>${cols.map(([h, , k]) => `<th${k === m ? ' class="on"' : ''}>${h}</th>`).join('')}</tr></thead>
     <tbody>${units.map((u) => `<tr><th>${esc(u.name)}${u.detail ? `<small>${esc(u.detail)}</small>` : ''}</th>${cols.map(([, f, k]) => `<td${k === m ? ' class="on"' : ''}>${u.rec ? f(u.rec) : '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
     <p class="note">${state.town ? '各鄉鎮市區的合計。' : '縣市為全縣合計；每次加入的鄰近區域為一列，數字為該列各區合計。'}數字由各鄉鎮市區資料加總，與地圖色階無關。</p>`, keepScroll);

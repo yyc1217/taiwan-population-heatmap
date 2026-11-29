@@ -14,10 +14,15 @@ export function syncControls() {
   for (const [id, key] of [['seg-kind', 'kind'], ['seg-unit', 'unit'], ['seg-base', 'base']]) {
     for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.v === state[key]));
   }
-  $('sel-period').value = String(state.period);
   const ageMode = state.kind === 'a';
-  $('wrap-period').hidden = tl.on || ageMode;
-  $('btn-play').hidden = tl.on || ageMode;
+  // 年齡結構: "最新" shows the latest shares; a period shows how much they changed
+  $('sel-period').innerHTML = (ageMode ? [`<option value="L">最新（${esc(store.META.age.label)}）</option>`] : [])
+    .concat(store.META.periods.map((p, i) => `<option value="${i}">${esc(p.label)}${ageMode ? '變化' : ''}</option>`)).join('');
+  $('sel-period').value = ageMode && state.ageLatest ? 'L' : String(state.period);
+  $('wrap-period').hidden = tl.on;
+  $('btn-play').hidden = tl.on || (ageMode && state.ageLatest);
+  // the age structure is only known once a year: no monthly playback
+  $('seg-tlstep').hidden = ageMode;
   $('seg-unit').querySelector('[data-v="n"]').textContent = ageMode ? '65歲以上' : '人數';
   $('seg-unit').querySelector('[data-v="r"]').textContent = ageMode ? '0–14歲' : '比率';
   $('timeline').hidden = !tl.on;
@@ -73,7 +78,7 @@ export async function go() {
   }
   $('loading').hidden = true;
   // the URL says whether playback is open (and at which frame); it opens paused
-  if (state.kind === 'a') store.pendingTl = null;
+  if (state.kind === 'a' && store.pendingTl) store.pendingTl.step = 'year'; // the age structure plays by year
   if (store.pendingTl) {
     // navigating while playing keeps playing; a shared link opens paused at its frame
     const same = tl.playing && store.pendingTl.mode === tl.mode && store.pendingTl.step === tl.step;
@@ -130,9 +135,17 @@ export async function init() {
     $(id).addEventListener('click', (e) => {
       const v = e.target.closest('button')?.dataset.v;
       if (!v || v === state[key]) return;
+      if (key === 'kind' && v === 'a') state.ageLatest = true; // 年齡結構 opens on the latest shares
       state[key] = v;
       // the age structure is a single month: leave playback
-      if (state.kind === 'a' && tl.on) { tl.on = false; tlStop(); $('frame-label').hidden = true; placeSheet(); }
+      if (state.kind === 'a' && tl.on) {
+        // the age structure plays by year only, and needs its yearly data
+        tlStop();
+        tl.step = 'year';
+        tl.frame = Math.min(tl.frame, tlFrames().length - 1);
+        ensureTimeline().then(rerender);
+        return;
+      }
       rerender();
     });
   }
@@ -146,7 +159,11 @@ export async function init() {
   $('sel-county').innerHTML = `<option value="">選擇縣市…</option>${ccs.map((c) => `<option value="${c}">${esc(store.META.counties[c].name)}</option>`).join('')}`;
   $('sel-county').addEventListener('change', (e) => { if (e.target.value) location.hash = hashOf(e.target.value); });
   $('sel-town').addEventListener('change', (e) => { location.hash = hashOf(e.target.value || state.county); });
-  $('sel-period').addEventListener('change', (e) => { state.period = +e.target.value; rerender(); });
+  $('sel-period').addEventListener('change', (e) => {
+    state.ageLatest = e.target.value === 'L';
+    if (!state.ageLatest) state.period = +e.target.value;
+    rerender();
+  });
   $('sheet-close').addEventListener('click', closeSheet);
   $('sheet-body').addEventListener('click', (e) => {
     const goBtn = e.target.closest('[data-go]');

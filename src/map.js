@@ -8,7 +8,7 @@ import { COUNTY_INSETS, INSETS, MAIN_EXTENT, METRIC, PANEL_COUNTIES, RING, TOOLS
 import { fullName, recOf, townNameOf } from './records.js';
 import { colorFn } from './scale.js';
 import { selectArea } from './sheet.js';
-import { $, base, cache, ccOf, comparing, dataOf, esc, fmtLimit, fmtShare, fmtVal, involvedCounties, metric, period, shownTowns, state, store, tl, townOf } from './state.js';
+import { $, ageChange, base, cache, ccOf, comparing, dataOf, esc, fmtLimit, fmtShare, fmtVal, involvedCounties, metric, metricLabel, period, shownTowns, state, store, tl, townOf } from './state.js';
 import { hashOf } from './url.js';
 
 export const svg = select('#map');
@@ -296,20 +296,28 @@ export function drawLegend(color) {
   const baseTxt = !state.county ? '全國鄉鎮市區' : base() === 'national' ? '全國各里' : base() === 'compare' ? '比較範圍各里' : base() === 'town' ? `${townNameOf(state.town).slice(3)}各里` : `${store.META.counties[state.county].name}各里`;
   $('legend').innerHTML = `
     <div class="scale">
-      <div class="ends">${esc(METRIC[metric()])}・${isAge(metric()) ? esc(store.META.age.label) : tl.on ? (tl.mode === 'cum' ? '累計' : tl.step === 'year' ? '每年' : '每月') : esc(period().label)}・${esc(baseTxt)}基準</div>
+      <div class="ends">${esc(metricLabel())}・${isAge(metric()) && !ageChange() ? esc(store.META.age.label) : tl.on ? (tl.mode === 'cum' ? '累計' : tl.step === 'year' ? '每年' : '每月') : esc(period().label)}・${esc(baseTxt)}基準</div>
       <div class="ramp" style="background:linear-gradient(90deg, ${stops.join(',')})"></div>
-      ${isAge(metric())
-        ? `<div class="ticks"><span>較低 ≤${fmtLimit(color.lo)}</span><span>全國 ${fmtShare(color.center)}</span><span>≥${fmtLimit(color.hi)} 較高</span></div>`
-        : `<div class="ticks"><span>減少 ≤${fmtLimit(color.lo)}</span><span>0</span><span>≥${fmtLimit(color.hi)} 增加</span></div>`}
+      ${legendTicks(color)}
     </div>
     <div class="nd"><i></i>無資料</div>`;
   $('legend').title = `色階上下限為${baseTxt}（人口 ≥ 200 的${unit}）的第 5 與第 95 百分位數`;
 }
 
+// the three legend ticks: low end, centre, high end
+function legendTicks(color) {
+  const m = metric();
+  const t = (a, b, c) => `<div class="ticks"><span>${a}</span><span>${b}</span><span>${c}</span></div>`;
+  if (isAge(m) && !ageChange()) return t(`較低 ≤${fmtLimit(color.lo)}`, `全國 ${fmtShare(color.center)}`, `≥${fmtLimit(color.hi)} 較高`);
+  if (m === 'b') return t(`較少 ≤${fmtLimit(color.lo)}`, `中位數 ${fmtLimit(color.center)}`, `≥${fmtLimit(color.hi)} 較多`);
+  if (m === 'br') return t(`較低 ≤${fmtLimit(color.lo)}`, `平均 ${fmtLimit(color.center)}`, `≥${fmtLimit(color.hi)} 較高`);
+  return t(`減少 ≤${fmtLimit(color.lo)}`, '0', `≥${fmtLimit(color.hi)} 增加`);
+}
+
 export function showTip(ev, code, f) {
   const rec = recOf(code);
   const wrap = $('map-wrap').getBoundingClientRect();
-  tooltip.innerHTML = `<b>${esc(fullName(code, f))}</b>${METRIC[metric()]} ${fmtVal(val(rec, metric()))}`;
+  tooltip.innerHTML = `<b>${esc(fullName(code, f))}</b>${metricLabel()} ${fmtVal(val(rec, metric()))}`;
   tooltip.hidden = false;
   const x = ev.clientX - wrap.left;
   const y = ev.clientY - wrap.top;
