@@ -582,6 +582,8 @@ function rerender() {
 
 async function init() {
   [META, TOWNS, cache.nation] = await Promise.all([getJSON('data/meta.json'), getJSON('data/towns.json'), getJSON('geo/towns.json')]);
+  // default period: 近 5 年 (falls back to the first period if the data is too short)
+  state.period = Math.max(0, META.periods.findIndex((p) => p.id === '5y'));
   $('sel-period').innerHTML = META.periods.map((p, i) => `<option value="${i}">${esc(p.label)}</option>`).join('');
 
   for (const [id, key] of [['seg-kind', 'kind'], ['seg-unit', 'unit']]) {
