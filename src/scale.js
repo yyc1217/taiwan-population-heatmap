@@ -79,19 +79,29 @@ export function colorFn() {
   let center = 0;
   if (isAge(m) && !ageChange()) {
     // shares diverge from the national share; limits rounded out to whole percent
+    // symmetric around it, so equal distances get equally deep colours
     center = store.META.age.avg[m];
-    lo = Math.min(Math.floor(lo * 100) / 100, center - 0.01);
-    hi = Math.max(Math.ceil(hi * 100) / 100, center + 0.01);
+    const r = Math.max(Math.ceil(Math.max(center - lo, hi - center) * 100) / 100, 0.01);
+    lo = center - r;
+    hi = center + r;
   } else if (isBirth(m)) {
     // births centre on the typical value of the baseline (median count / overall rate)
+    // the rate is symmetric around the average (it stays far from 0); counts are skewed (a few
+    // towns have most births) and cannot go below 0, so their two sides keep their own limits
     center = sc.c ?? (lo + hi) / 2;
-    lo = Math.min(Math.floor(lo), center - 0.1);
-    hi = Math.max(m === 'br' ? Math.ceil(hi) : niceCeil(hi), center + 0.1);
+    if (m === 'br') {
+      const r = Math.max(Math.ceil(Math.max(center - lo, hi - center)), 1);
+      lo = Math.max(center - r, 0);
+      hi = center + r;
+    } else {
+      lo = Math.min(Math.floor(lo), center - 0.1);
+      hi = Math.max(niceCeil(hi), center + 0.1);
+    }
   } else {
-    if (lo >= 0) lo = -Math.max(hi * 0.1, 1e-4);
-    if (hi <= 0) hi = Math.max(-lo * 0.1, 1e-4);
-    lo = -niceCeil(-lo);
-    hi = niceCeil(hi);
+    // symmetric around 0: a loss of 1,200 is as deep blue as a gain of 1,200 is red
+    const r = niceCeil(Math.max(-lo, hi, 1e-4));
+    lo = -r;
+    hi = r;
   }
   const fn = (v) => {
     if (v == null || Number.isNaN(v)) return null;
