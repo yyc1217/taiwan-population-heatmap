@@ -24,7 +24,7 @@ Births and deaths (ODRP012 / ODRP060), for every month that has them:
      and within 1,000 summed over all months (observed: equal every month except 113/08 and
      113/09, which are off by −1,680 / +1,667 and cancel out; a swapped or misread column is
      off by thousands every month)
-  9. at most 4 months without births / deaths data (the API lacks 111/03 and 113/08)
+  9. at most 4 months without births / deaths data (the API lacks 111/03)
 
 Exit status 1 with a list of problems if any check fails.
 """
