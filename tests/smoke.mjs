@@ -214,6 +214,28 @@ try {
   await page.click('#tl-close');
   check('closing playback restores the period view', await page.isVisible('#sel-period'));
 
+  // --- saving the playback as GIF / MP4
+  await other.goto(`${BASE}?k=b&u=r&tl=step.year.0`, { waitUntil: 'networkidle' });
+  await settle(other, 800);
+  for (const fmt of ['gif', 'mp4']) {
+    await other.click('#tl-export');
+    await settle(other, 300);
+    const usable = await other.isEnabled(`input[name="dl-fmt"][value="${fmt}"]`);
+    if (!usable) { check(`${fmt} export is offered or explained`, (await text(other, '#dl-mp4-note')).length > 0); await other.click('#sheet-close'); continue; }
+    await other.check(`input[name="dl-fmt"][value="${fmt}"]`);
+    await other.click('#dl-go');
+    await other.waitForSelector('#dl-save, #dl-result .hint', { timeout: 120000 });
+    const made = await other.evaluate(async () => {
+      const a = document.querySelector('#dl-save');
+      if (!a) return null;
+      const blob = await (await fetch(a.href)).blob();
+      return { type: blob.type, size: blob.size, name: a.getAttribute('download') };
+    });
+    check(`playback exports as ${fmt.toUpperCase()}`, made && made.size > 20000 && made.type === (fmt === 'gif' ? 'image/gif' : 'video/mp4') && made.name.endsWith(`.${fmt}`), JSON.stringify(made));
+    await other.click('#sheet-close');
+  }
+  check('export leaves the map on its frame', (await text(other, '#frame-main')) === '107年2–12月', await text(other, '#frame-main'));
+
   // --- each place has its own static page: title, summary and links readable without JavaScript
   // fetched by the page (not by JavaScript rendering), so this is what a crawler receives
   const fetchText = (u) => other.evaluate((x) => fetch(x).then((r) => r.text()), u);

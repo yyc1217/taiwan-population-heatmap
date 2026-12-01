@@ -221,7 +221,8 @@ table.facts td:last-child { text-align: right; }
   width: 48px; height: 48px; flex: none; border-radius: 999px; border: 0; cursor: pointer;
   background: var(--accent); color: #fff; font-size: 20px; display: grid; place-items: center;
 }
-.tl-close { width: 36px; height: 36px; }
+.tl-close, .tl-dl { width: 36px; height: 36px; }
+.tl-dl { font-size: 18px; }
 #tl-slider { flex: 1; min-width: 0; height: 32px; accent-color: var(--accent); }
 .frame-label {
   position: absolute; left: 12px; bottom: 12px; pointer-events: none;
@@ -293,3 +294,22 @@ table.facts td:last-child { text-align: right; }
 .summary a { color: var(--accent); text-decoration: none; }
 .summary .links { list-style: none; padding: 0; margin: 4px 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .summary .src { color: var(--text-2); font-size: 13px; margin-top: 16px; }
+
+/* download the playback (GIF / MP4) */
+.dl-opts { display: grid; gap: 8px; margin: 12px 0; }
+.dl-opts label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.dl-opts label:has(input:checked) { border-color: var(--accent); background: #eef4fc; }
+.dl-opts label:has(input:disabled) { opacity: .55; cursor: default; }
+.dl-opts input { margin-top: 4px; }
+.dl-opts b { display: block; }
+.dl-opts span { font-size: 13px; color: var(--text-2); line-height: 1.5; }
+.dl-opts b, .dl-opts em { color: var(--text); font-style: normal; }
+.dl-progress { display: flex; align-items: center; gap: 10px; margin: 12px 0; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.dl-progress[hidden] { display: none; }
+.dl-progress .bar { flex: 1; height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.dl-progress .bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+.dl-preview { margin: 12px 0 8px; text-align: center; }
+.dl-preview img, .dl-preview video { max-width: 100%; max-height: 50vh; border: 1px solid var(--line); border-radius: 8px; }
+.dl-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.dl-actions a { text-decoration: none; display: inline-flex; align-items: center; }
+#sheet .hint { font-size: 13px; color: var(--text-2); margin: 6px 0; line-height: 1.5; }

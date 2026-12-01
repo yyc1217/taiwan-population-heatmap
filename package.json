@@ -18,6 +18,8 @@
     "d3-scale": "^4.0.3",
     "d3-selection": "^3.0.1",
     "d3-zoom": "^3.0.1",
+    "gifenc": "^1.0.3",
+    "mediabunny": "^1.66.5",
     "topojson-client": "^3.1.0"
   },
   "devDependencies": {

@@ -10,6 +10,7 @@ import { $, base, cache, comparing, esc, getJSON, involvedCounties, metric, peri
 import { curFrame, ensureTimeline, tlFrames } from './timeline.js';
 import { nav, navigate, readUrl, urlOf, writeUrl } from './url.js';
 import { placeText } from './summary.js';
+import { openExport } from './export.js';
 import { SITE } from './places.js';
 
 export function syncControls() {
@@ -203,6 +204,7 @@ export async function init() {
   });
   $('btn-play').addEventListener('click', tlOpen);
   $('tl-close').addEventListener('click', tlClose);
+  $('tl-export').addEventListener('click', openExport);
   $('tl-toggle').addEventListener('click', () => (tl.playing ? tlStop() : tlPlay()));
   $('tl-slider').addEventListener('input', (e) => {
     tl.frame = +e.target.value; // read before tlStop(), which redraws the slider from tl.frame
