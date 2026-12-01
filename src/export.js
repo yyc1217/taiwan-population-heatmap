@@ -260,7 +260,7 @@ export async function openExport() {
     ${tl.step === 'month' ? '<p class="hint">以月為單位有一百多格，製作要比較久（MP4 在手機上可能要半分鐘以上）。</p>' : ''}
     <button class="pill-play" id="dl-go" type="button">開始製作</button>
     </div>
-    <div class="dl-progress" id="dl-progress" hidden><span id="dl-what"></span><div class="bar"><i id="dl-bar"></i></div><span id="dl-pct">0%</span></div>
+    <div class="dl-progress" id="dl-progress" hidden><span id="dl-what"></span><div class="dl-track"><i id="dl-bar"></i></div><span id="dl-pct">0%</span></div>
     <div id="dl-result"></div>`);
   canMp4().then((ok) => {
     if (ok || !$('dl-mp4')) return;

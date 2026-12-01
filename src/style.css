@@ -101,8 +101,8 @@ button, select { font: inherit; color: inherit; }
 #map .outline, #map .outline-halo { fill: none; vector-effect: non-scaling-stroke; pointer-events: none; stroke-linejoin: round; }
 #map .outline { stroke: var(--stroke-strong); stroke-opacity: 0.7; stroke-width: 1.2; }
 #map .outline-halo { stroke: #fff; stroke-opacity: 0.9; stroke-width: 3.2; }
-#map[data-level="county"] .outline { stroke-opacity: 0.85; stroke-width: 2; }
-#map[data-level="county"] .outline-halo { stroke-width: 4.5; }
+#map[data-level="county"] .outline { stroke-opacity: 0.85; stroke-width: 1.5; }
+#map[data-level="county"] .outline-halo { stroke-width: 3.5; }
 #map[data-level="town"] .outline { stroke-opacity: 0.85; stroke-width: 1.6; }
 #map[data-level="town"] .outline-halo { stroke-width: 3.6; }
 #map .hl { fill: none; stroke: var(--stroke-strong); stroke-width: 2.5; vector-effect: non-scaling-stroke; pointer-events: none; }
@@ -307,8 +307,9 @@ table.facts td:last-child { text-align: right; }
 .dl-progress { display: flex; align-items: center; gap: 10px; margin: 12px 0; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .dl-progress[hidden], #dl-choose[hidden] { display: none; }
 .dl-again { background: none; border: 0; color: var(--accent); padding: 8px 4px; cursor: pointer; }
-.dl-progress .bar { flex: 1; height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
-.dl-progress .bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+/* not .bar: that is the top bar's class (its padding squashed the track to nothing) */
+.dl-progress .dl-track { flex: 1; height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.dl-progress .dl-track i { display: block; height: 100%; width: 0; background: var(--accent); }
 .dl-preview { margin: 12px 0 8px; text-align: center; }
 .dl-preview img, .dl-preview video { max-width: 100%; max-height: 40vh; border: 1px solid var(--line); border-radius: 8px; }
 .dl-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
