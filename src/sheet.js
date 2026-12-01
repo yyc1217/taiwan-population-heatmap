@@ -92,14 +92,15 @@ export function selectArea(code, keepScroll = false) {
     if (!rec) html += `<p class="note">${ageChange() ? '這段期間的起點沒有這個里的年齡資料（可能是新設的里）。' : '無資料。'}</p>`;
     else {
       const cur = metric();
-      // three cards side by side: short titles (the subtitle says whether these are shares or changes)
-      const short = { o: '65歲以上', w: '15–64歲', y: '0–14歲' };
+      // four cards, two by two: short titles (the subtitle says whether these are shares or changes)
+      const short = { o: '65歲以上', w: '15–64歲', y: '0–14歲', d: '扶養比' };
       const kpi = (m) => `<div class="kpi${cur === m ? ' on' : ''}"><div class="k">${short[m]}${ageChange() ? '變化' : ''}</div><div class="v"><i style="background:${cur === m ? color(val(rec, m)) : 'transparent'}"></i>${fmtVal(val(rec, m), m)}</div></div>`;
       const rows = ageChange()
         ? [
           ['65歲以上比例', `${fmtShare(rec[17])} → ${fmtShare(rec[15])}`],
           ['15–64歲比例', `${fmtShare(rec[22])} → ${fmtShare(rec[21])}`],
           ['0–14歲比例', `${fmtShare(rec[18])} → ${fmtShare(rec[16])}`],
+          ['扶養比', `${fmtShare(rec[25])} → ${fmtShare(rec[24])}`],
           ['總人口', `${fmtInt(rec[0])} → ${fmtInt(rec[1])}`],
         ]
         : [
@@ -108,10 +109,11 @@ export function selectArea(code, keepScroll = false) {
           ['15–64歲人口', fmtInt(rec[20])],
           ['0–14歲人口', fmtInt(rec[14])],
           [`全國 65歲以上／15–64歲／0–14歲`, `${fmtShare(store.META.age.avg.o)}／${fmtShare(store.META.age.avg.w)}／${fmtShare(store.META.age.avg.y)}`],
+          ['全國扶養比', fmtShare(store.META.age.avg.d)],
         ];
       const r = rankOf(code, state.county ? Object.keys(cache[ccOf(code)].data).map((c) => ({ code: c, rec: recOf(c) })) : unitPool());
       if (r) rows.push([`${metricLabel(cur)} ${state.county ? '縣市內' : '全國'}排名（高→低）`, `${r[0]} / ${r[1]}`]);
-      html += `<div class="kpis three">${kpi('o')}${kpi('w')}${kpi('y')}</div><table class="facts">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`;
+      html += `<div class="kpis">${kpi('o')}${kpi('w')}${kpi('y')}${kpi('d')}</div><table class="facts">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`;
       if (rec[0] < 200) html += `<p class="note">人口少於 200 人，比例容易受少數人影響，解讀時請留意。</p>`;
     }
   } else if (!rec) {
@@ -216,7 +218,7 @@ export function openAbout() {
         <tr><th>社會增加</th><td>搬進來比搬出去多多少<small>遷入 − 遷出，含跨縣市、跨區、同區跨里</small></td></tr>
         <tr><th>自然增加</th><td>出生比死亡多多少<small>人口增加 − 社會增加</small></td></tr>
         <tr><th>出生</th><td>生了多少小孩<small>出生數；出生率＝出生數 ÷ 期初人口，換算成每年每千人（‰）</small></td></tr>
-        <tr><th>年齡結構</th><td>老年、工作年齡、兒童人口各占多少<small>65 歲以上、15–64 歲、0–14 歲人口 ÷ 總人口；選「最新」看現況，選期間看比例增減了多少（例如 20.0% → 23.5% 是 +3.5%）</small></td></tr>
+        <tr><th>年齡結構</th><td>老年、工作年齡、兒童人口各占多少<small>65 歲以上、15–64 歲、0–14 歲人口 ÷ 總人口；扶養比＝(0–14 歲＋65 歲以上) ÷ 15–64 歲，例如 47% 是每 100 個 15–64 歲的人要扶養 47 人；選「最新」看現況，選期間看比例增減了多少（例如 20.0% → 23.5% 是 +3.5%）</small></td></tr>
       </table>
       <ul>
         <li><b>人數</b>是實際增減的人數，人口多的地方數字自然大；<b>比率</b>是除以期初人口，大小不同的地區也能比。</li>

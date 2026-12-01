@@ -220,18 +220,20 @@ def main():
 
     def age_scales(series):
         """share-point change limits: 累計 (last vs first available year) and 當期 (year on year)."""
-        def share(a, key):  # o = 65+, y = 0-14, w = 15-64
+        def share(a, key):  # o = 65+, y = 0-14, w = 15-64; d = dependency ratio
+            if key == "d":
+                return (a[1] + a[2]) / (a[0] - a[1] - a[2])
             return (a[1] if key == "o" else a[2] if key == "y" else a[0] - a[1] - a[2]) / a[0]
         res = {}
         for mode in ("cum", "step"):
-            vals = {"o": [], "y": [], "w": []}
+            vals = {"o": [], "y": [], "w": [], "d": []}
             for ser in series:
                 pts = [(i, a) for i, a in enumerate(ser) if a and a[0] > 0]
                 if len(pts) < 2:
                     continue
                 pairs = [(pts[0][1], pts[-1][1])] if mode == "cum" else [(pts[i - 1][1], pts[i][1]) for i in range(1, len(pts))]
                 for a, b in pairs:
-                    if a[0] >= MIN_POP:
+                    if a[0] >= MIN_POP and a[0] - a[1] - a[2] > 0 and b[0] - b[1] - b[2] > 0:
                         for k in vals:
                             vals[k].append(share(b, k) - share(a, k))
             res[mode] = {k: {"lo": pct(v, 0.05), "hi": pct(v, 0.95)} for k, v in vals.items()}

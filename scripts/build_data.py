@@ -21,6 +21,7 @@ OUT = os.path.join(ROOT, "public", "data")
 FIRST = "10701"  # first month the coded village datasets exist
 COUNTIES = None  # counties with a village-level map; None = every county in the data
 MIN_POP = 200  # villages smaller than this are left out of the colour-scale percentiles
+AGE_KEYS = ("o", "y", "w", "d")  # 65+, 0-14, 15-64 shares; dependency ratio
 # Towns served by two household registration offices are split in the RIS data; merge them
 # back into the official town code used by the boundary maps.
 TOWN_ALIAS = {"64000051": "64000050", "64000052": "64000050", "64000121": "64000120", "64000122": "64000120"}
@@ -282,19 +283,23 @@ def main():
         rows = [src[c] for c in codes if c in src]
         return [sum(x[j] for x in rows) for j in range(3)] if rows else None
 
-    # shares of [pop, 65+, 0-14]: o = 65+, y = 0-14, w = 15-64 (the rest)
+    # from [pop, 65+, 0-14]: shares o = 65+, y = 0-14, w = 15-64 (the rest), and the dependency
+    # ratio d = (0-14 + 65+) / 15-64
     def share(a, key):
+        if key == "d":
+            return (a[1] + a[2]) / (a[0] - a[1] - a[2])
         return (a[1] if key == "o" else a[2] if key == "y" else a[0] - a[1] - a[2]) / a[0]
 
     def age_scale(recs):
         recs = [a for a in recs if a and a[0] >= MIN_POP]
-        return {k: {"lo": pct([share(a, k) for a in recs], 0.05), "hi": pct([share(a, k) for a in recs], 0.95)} for k in ("o", "y", "w")}
+        recs = [a for a in recs if a[0] - a[1] - a[2] > 0]
+        return {k: {"lo": pct([share(a, k) for a in recs], 0.05), "hi": pct([share(a, k) for a in recs], 0.95)} for k in AGE_KEYS}
 
     def change_scale(pairs):
         """pairs of ([pop, 65+, 0-14] at start, at end): limits of the share change."""
-        pairs = [(a, b) for a, b in pairs if a and b and a[0] >= MIN_POP and b[0] > 0]
+        pairs = [(a, b) for a, b in pairs if a and b and a[0] >= MIN_POP and b[0] > 0 and a[0] - a[1] - a[2] > 0 and b[0] - b[1] - b[2] > 0]
         out = {}
-        for key in ("o", "y", "w"):
+        for key in AGE_KEYS:
             v = [share(b, key) - share(a, key) for a, b in pairs]
             out[key] = {"lo": pct(v, 0.05), "hi": pct(v, 0.95)}
         return out
@@ -306,7 +311,7 @@ def main():
             "month": age_month,
             "label": roc_label(age_month),
             "nat": nat,
-            "avg": {k: round(share(nat, k), 6) for k in ("o", "y", "w")},
+            "avg": {k: round(share(nat, k), 6) for k in AGE_KEYS},
             "scales": {
                 "village": age_scale([age[c] for c in vill_codes if c in age]),
                 "town": age_scale([age_of(cs) for cs in units["town"].values()]),

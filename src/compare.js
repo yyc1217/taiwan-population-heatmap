@@ -185,9 +185,9 @@ export function openCompare(keepScroll = false) {
   }
   units.sort((a, b) => (val(b.rec, m) ?? -Infinity) - (val(a.rec, m) ?? -Infinity));
   const cols = isAge(m) && ageChange()
-    ? [['65歲以上變化', (r) => fmtPts(r[11]), 'o'], ['15–64歲變化', (r) => fmtPts(r[19]), 'w'], ['0–14歲變化', (r) => fmtPts(r[12]), 'y']]
+    ? [['65歲以上變化', (r) => fmtPts(r[11]), 'o'], ['15–64歲變化', (r) => fmtPts(r[19]), 'w'], ['0–14歲變化', (r) => fmtPts(r[12]), 'y'], ['扶養比變化', (r) => fmtPts(r[23]), 'd']]
     : isAge(m)
-    ? [['總人口', (r) => fmtInt(r[0])], ['65歲以上', (r) => fmtInt(r[13])], ['65歲以上比例', (r) => fmtShare(r[11]), 'o'], ['15–64歲比例', (r) => fmtShare(r[19]), 'w'], ['0–14歲比例', (r) => fmtShare(r[12]), 'y']]
+    ? [['總人口', (r) => fmtInt(r[0])], ['65歲以上', (r) => fmtInt(r[13])], ['65歲以上比例', (r) => fmtShare(r[11]), 'o'], ['15–64歲比例', (r) => fmtShare(r[19]), 'w'], ['0–14歲比例', (r) => fmtShare(r[12]), 'y'], ['扶養比', (r) => fmtShare(r[23]), 'd']]
     : state.kind === 'b'
     ? [['期初人口', (r) => fmtInt(r[0])], [metricLabel('b'), (r) => fmtVal(val(r, 'b'), 'b'), 'b'], ['出生率', (r) => fmtVal(r[8], 'br'), 'br'], ['死亡數', (r) => fmtInt(r[9])], ['自然增加數', (r) => fmtVal(val(r, 'z'), 'z'), 'z']]
     : [['期初人口', (r) => fmtInt(r[0])], ['期末人口', (r) => fmtInt(r[1])], ['人口增加數', (r) => fmtVal(val(r, 'n'), 'n'), 'n'], ['人口增長率', (r) => fmtVal(val(r, 'g'), 'g'), 'g'], ['社會增加數', (r) => fmtVal(val(r, 'c'), 'c'), 'c'], ['社會增加率', (r) => fmtVal(val(r, 's'), 's'), 's'], ['自然增加數', (r) => fmtVal(val(r, 'z'), 'z'), 'z'], ['自然增加率', (r) => fmtVal(val(r, 'x'), 'x'), 'x']];

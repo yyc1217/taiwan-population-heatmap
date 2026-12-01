@@ -3,17 +3,22 @@ import { geoArea, geoCentroid } from 'd3-geo';
 
 export const F = { ps: 0, pe: 1, nat: 2, soc: 3, adj: 4, g: 5, s: 6 };
 
-export const METRIC = { b: '出生數', br: '出生率',  n: '人口增加數', g: '人口增長率', c: '社會增加數', s: '社會增加率', z: '自然增加數', x: '自然增加率', o: '65歲以上人口比例', y: '0–14歲人口比例', w: '15–64歲人口比例' };
+export const METRIC = { b: '出生數', br: '出生率',  n: '人口增加數', g: '人口增長率', c: '社會增加數', s: '社會增加率', z: '自然增加數', x: '自然增加率', o: '65歲以上人口比例', y: '0–14歲人口比例', w: '15–64歲人口比例', d: '扶養比' };
 
 // kind × unit -> metric; for the age structure (a) the "unit" picks the age group
-export const METRIC_OF = { p: { n: 'n', r: 'g' }, s: { n: 'c', r: 's' }, z: { n: 'z', r: 'x' }, b: { n: 'b', r: 'br' }, a: { n: 'o', r: 'y', w: 'w' } };
+export const METRIC_OF = { p: { n: 'n', r: 'g' }, s: { n: 'c', r: 's' }, z: { n: 'z', r: 'x' }, b: { n: 'b', r: 'br' }, a: { n: 'o', r: 'y', w: 'w', d: 'd' } };
 
 export const isCount = (m) => m === 'n' || m === 'c' || m === 'z';
 
-export const isAge = (m) => m === 'o' || m === 'y' || m === 'w';
+export const isAge = (m) => m === 'o' || m === 'y' || m === 'w' || m === 'd';
 
-// share of an age group in [population, 65+, 0–14]: o = 65+, y = 0–14, w = 15–64 (the rest)
-export const ageShare = (a, m) => (m === 'o' ? a[1] : m === 'y' ? a[2] : a[0] - a[1] - a[2]) / a[0];
+// from [population, 65+, 0–14]: the share of an age group (o = 65+, y = 0–14, w = 15–64, the rest),
+// or d, the dependency ratio (0–14 + 65+) ÷ 15–64 (null without anyone aged 15–64)
+export const ageShare = (a, m) => {
+  const work = a[0] - a[1] - a[2];
+  if (m === 'd') return work > 0 ? (a[1] + a[2]) / work : null;
+  return (m === 'o' ? a[1] : m === 'y' ? a[2] : work) / a[0];
+};
 
 // births: count and crude birth rate (‰ a year); never negative, so coloured around a typical value
 export const isBirth = (m) => m === 'b' || m === 'br';
@@ -33,6 +38,7 @@ export const val = (rec, m) => {
     case 'o': return rec[11];
     case 'y': return rec[12];
     case 'w': return rec[19];
+    case 'd': return rec[23];
     default: return rec[F[m]];
   }
 };
@@ -40,14 +46,15 @@ export const val = (rec, m) => {
 // age record from [population, 65+, 0–14], shaped like a period record so lists and ranks work:
 // [11] / [12] are the 65+ / 0–14 shares, or, given a base [population, 65+, 0–14], their change
 // in share points; [13] [14] counts; [15] [16] shares now; [17] [18] shares at the base;
-// 15–64: [19] share (or change), [20] count, [21] share now, [22] share at the base
+// 15–64: [19] share (or change), [20] count, [21] share now, [22] share at the base;
+// dependency ratio: [23] ratio (or change), [24] now, [25] at the base
 export function ageRec(a, a0) {
   if (!a || !(a[0] > 0)) return null;
-  const o = a[1] / a[0], y = a[2] / a[0], w = ageShare(a, 'w'), nw = a[0] - a[1] - a[2];
-  if (a0 === undefined) return [a[0], a[0], 0, 0, 0, 0, 0, 0, 0, 0, 0, o, y, a[1], a[2], o, y, null, null, w, nw, w, null];
+  const o = a[1] / a[0], y = a[2] / a[0], w = ageShare(a, 'w'), nw = a[0] - a[1] - a[2], d = ageShare(a, 'd');
+  if (a0 === undefined) return [a[0], a[0], 0, 0, 0, 0, 0, 0, 0, 0, 0, o, y, a[1], a[2], o, y, null, null, w, nw, w, null, d, d, null];
   if (!a0 || !(a0[0] > 0)) return null; // no base: change unknown
-  const o0 = a0[1] / a0[0], y0 = a0[2] / a0[0], w0 = ageShare(a0, 'w');
-  return [a0[0], a[0], 0, 0, 0, 0, 0, 0, 0, 0, 0, o - o0, y - y0, a[1], a[2], o, y, o0, y0, w - w0, nw, w, w0];
+  const o0 = a0[1] / a0[0], y0 = a0[2] / a0[0], w0 = ageShare(a0, 'w'), d0 = ageShare(a0, 'd');
+  return [a0[0], a[0], 0, 0, 0, 0, 0, 0, 0, 0, 0, o - o0, y - y0, a[1], a[2], o, y, o0, y0, w - w0, nw, w, w0, d == null || d0 == null ? null : d - d0, d, d0];
 }
 
 export const INSETS = { '09007': '連江縣', '09020': '金門縣' };

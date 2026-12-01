@@ -53,7 +53,10 @@ export function ageScale() {
     const ser = ageSeriesOf(c);
     const pts = (ser ?? []).map((a, i) => [i, a]).filter(([, a]) => a && a[0] > 0);
     const pairs = tl.mode === 'cum' ? (pts.length > 1 ? [[pts[0][1], pts.at(-1)[1]]] : []) : pts.slice(1).map(([, a], i) => [pts[i][1], a]);
-    for (const [a0, a1] of pairs) if (a0[0] >= 200) vals.push(ageShare(a1, m) - ageShare(a0, m));
+    for (const [a0, a1] of pairs) if (a0[0] >= 200) {
+      const v1 = ageShare(a1, m), v0 = ageShare(a0, m);
+      if (v1 != null && v0 != null) vals.push(v1 - v0);
+    }
   }
   vals.sort((a, b) => a - b);
   return (scaleCache[key] = { lo: pct(vals, 0.05), hi: pct(vals, 0.95) });

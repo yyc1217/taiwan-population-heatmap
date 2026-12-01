@@ -124,9 +124,12 @@ try {
   check('age toggle switches to 15–64', (await text(page, '#legend .ends')).startsWith('15–64歲人口比例') && (await text(page, '#legend .ticks')).includes('全國 68'));
   await page.click('#seg-unit button[data-v="r"]');
   check('age toggle switches to 0–14', (await text(page, '#legend .ends')).startsWith('0–14歲人口比例'));
+  await page.click('#seg-unit button[data-v="d"]');
+  check('age toggle switches to the dependency ratio', (await text(page, '#legend .ends')).startsWith('扶養比') && (await text(page, '#legend .ticks')).includes('全國 47'));
+  await page.click('#seg-unit button[data-v="r"]');
   await tapBiggest(page);
   await settle(page, 800);
-  check('age card shows all three shares', (await page.locator('#sheet-body .kpi').count()) === 3);
+  check('age card shows the three shares and the dependency ratio', (await page.locator('#sheet-body .kpi').count()) === 4);
   await page.click('#sheet-close');
   await page.selectOption('#sel-period', { label: '近 5 年變化' });
   check('age period shows the change in share points', (await text(page, '#legend .ends')).startsWith('0–14歲人口比例變化') && (await text(page, '#legend .ticks')).includes('%') && (await text(page, '#legend .ticks')).includes('−'));

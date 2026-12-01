@@ -28,7 +28,8 @@ export function syncControls() {
   $('seg-tlstep').hidden = ageMode;
   $('seg-unit').querySelector('[data-v="n"]').textContent = ageMode ? '65歲以上' : '人數';
   $('seg-unit').querySelector('[data-v="r"]').textContent = ageMode ? '0–14歲' : '比率';
-  $('seg-unit').querySelector('[data-v="w"]').hidden = !ageMode; // 15–64歲: age structure only
+  $('seg-unit').querySelector('[data-v="w"]').hidden = !ageMode; // 15–64歲 and 扶養比: age structure only
+  $('seg-unit').querySelector('[data-v="d"]').hidden = !ageMode;
   $('timeline').hidden = !tl.on;
   $('frame-label').hidden = !tl.on;
   for (const [id, key] of [['seg-tlmode', 'mode'], ['seg-tlstep', 'step'], ['seg-tlspeed', 'speed']]) {
@@ -153,7 +154,7 @@ export async function init() {
       if (!v || v === state[key]) return;
       if (key === 'kind' && v === 'a') state.ageLatest = true; // 年齡結構 opens on the latest shares
       state[key] = v;
-      if (state.unit === 'w' && state.kind !== 'a') state.unit = 'n'; // 15–64 exists only for ages
+      if ((state.unit === 'w' || state.unit === 'd') && state.kind !== 'a') state.unit = 'n'; // ages only
       // the age structure is a single month: leave playback
       if (state.kind === 'a' && tl.on) {
         // the age structure plays by year only, and needs its yearly data

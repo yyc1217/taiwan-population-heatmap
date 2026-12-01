@@ -151,9 +151,6 @@ button, select { font: inherit; color: inherit; }
 .sheet h2 { margin: 4px 44px 2px 0; font-size: 20px; }
 .sheet .sub { color: var(--text-2); font-size: 13px; margin-bottom: 12px; }
 .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
-.kpis.three { grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
-.kpis.three .kpi { padding: 8px 10px; }
-.kpis.three .v { font-size: 19px; gap: 4px; flex-wrap: wrap; }
 .kpi .v small { font-size: 11px; font-weight: 500; color: var(--text-2); }
 .kpi { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; }
 .kpi .k { font-size: 12px; color: var(--text-2); }
