@@ -129,7 +129,7 @@ try {
   check('age card shows all three shares', (await page.locator('#sheet-body .kpi').count()) === 3);
   await page.click('#sheet-close');
   await page.selectOption('#sel-period', { label: '近 5 年變化' });
-  check('age period shows the change in share points', (await text(page, '#legend .ends')).startsWith('0–14歲人口比例變化') && (await text(page, '#legend .ticks')).includes('百分點'));
+  check('age period shows the change in share points', (await text(page, '#legend .ends')).startsWith('0–14歲人口比例變化') && (await text(page, '#legend .ticks')).includes('%') && (await text(page, '#legend .ticks')).includes('−'));
   check('age change can be played', await page.isVisible('#btn-play'));
   await page.click('#seg-unit button[data-v="w"]');
   await page.click('#seg-kind button[data-v="p"]');

@@ -63,7 +63,7 @@ export const metric = () => METRIC_OF[state.kind][state.unit];
 
 export const fmtShare = (v) => (v == null ? '—' : `${(v * 100).toFixed(1)}%`);
 // change of a share, in percentage points
-export const fmtPts = (v, digits = 1) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v * 100).toFixed(digits)} 百分點`);
+export const fmtPts = (v, digits = 1) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v * 100).toFixed(digits)}%`); // share-point change, written as %
 export const fmtRate = (v) => (v == null ? '—' : `${v.toFixed(1)}‰`);
 // 年齡結構 shows a change (period / playback) rather than the latest shares
 export const ageChange = () => state.kind === 'a' && (tl.on || !state.ageLatest);
