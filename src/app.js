@@ -152,7 +152,11 @@ export async function init() {
     $(id).addEventListener('click', (e) => {
       const v = e.target.closest('button')?.dataset.v;
       if (!v || v === state[key]) return;
-      if (key === 'kind' && v === 'a') state.ageLatest = true; // 年齡結構 opens on the latest shares
+      if (key === 'kind' && v === 'a') {
+        // 年齡結構 opens on the change over the last 5 years
+        state.ageLatest = false;
+        state.period = Math.max(0, store.META.periods.findIndex((p) => p.id === '5y'));
+      }
       state[key] = v;
       if ((state.unit === 'w' || state.unit === 'd') && state.kind !== 'a') state.unit = 'n'; // ages only
       // the age structure is a single month: leave playback

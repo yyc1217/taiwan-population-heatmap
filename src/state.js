@@ -14,7 +14,7 @@ export const state = {
   selected: null,
   sort: 'desc',
   labels: true, // show county / town / village names on the map
-  ageLatest: true, // 年齡結構: the latest shares (true) or their change over the period (false)
+  ageLatest: false, // 年齡結構: the latest shares (true) or their change over the period (false)
 };
 
 // remember the name toggle per viewer; storage may be unavailable (private mode etc.)

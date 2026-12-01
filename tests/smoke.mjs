@@ -117,9 +117,11 @@ try {
 
   // --- age structure
   await page.click('#seg-kind button[data-v="a"]');
-  check('age structure shows the 65+ share', (await text(page, '#legend .ends')).startsWith('65歲以上人口比例'));
+  check('age structure opens on the 5-year change of the 65+ share', (await text(page, '#legend .ends')).startsWith('65歲以上人口比例變化・近 5 年') && await page.isVisible('#btn-play'));
+  await page.selectOption('#sel-period', 'L');
+  check('age structure shows the latest 65+ share', (await text(page, '#legend .ends')).startsWith('65歲以上人口比例・'));
   check('age legend is centred on the national share', (await text(page, '#legend .ticks')).includes('全國'));
-  check('playback is hidden for the age structure', await page.isHidden('#btn-play'));
+  check('playback is hidden for the latest age shares', await page.isHidden('#btn-play'));
   await page.click('#seg-unit button[data-v="w"]');
   check('age toggle switches to 15–64', (await text(page, '#legend .ends')).startsWith('15–64歲人口比例') && (await text(page, '#legend .ticks')).includes('全國 68'));
   await page.click('#seg-unit button[data-v="r"]');

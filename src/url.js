@@ -15,7 +15,7 @@ export function settingsQuery(layers = []) {
   if (state.kind !== 'p') q.set('k', state.kind);
   if (state.unit !== 'n') q.set('u', state.unit);
   const p = state.kind === 'a' && state.ageLatest ? 'latest' : period().id;
-  if (p !== (state.kind === 'a' ? 'latest' : '5y')) q.set('p', p);
+  if (p !== '5y') q.set('p', p);
   if (state.base !== 'national') q.set('b', state.base);
   if (tl.on) q.set('tl', `${tl.mode}.${tl.step}.${tl.frame}`);
   return q.toString();
@@ -54,7 +54,7 @@ export function readUrl() {
   const q = new URLSearchParams(query);
   state.kind = METRIC_OF[q.get('k')] ? q.get('k') : 'p';
   state.unit = ['n', 'r'].includes(q.get('u')) || (['w', 'd'].includes(q.get('u')) && state.kind === 'a') ? q.get('u') : 'n';
-  state.ageLatest = !q.get('p') || q.get('p') === 'latest'; // 年齡結構: latest shares unless a period is given
+  state.ageLatest = q.get('p') === 'latest'; // 年齡結構: the change over the period unless p=latest
   const pi = store.META.periods.findIndex((x) => x.id === (q.get('p') ?? '5y'));
   state.period = pi >= 0 ? pi : Math.max(0, store.META.periods.findIndex((x) => x.id === '5y'));
   state.base = ['national', 'county', 'town', 'compare'].includes(q.get('b')) ? q.get('b') : 'national';
