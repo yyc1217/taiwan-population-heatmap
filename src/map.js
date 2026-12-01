@@ -81,8 +81,20 @@ export function draw() {
     Object.keys(INSETS).forEach((cc, i) => {
       const fs = towns.filter((f) => f.properties.code.startsWith(cc) && inInset(f.properties.code));
       const box = [[pad, pad + i * (bh + 8)], [pad + bw, pad + i * (bh + 8) + bh]];
-      const p = geoMercator().fitExtent([[box[0][0] + 6, box[0][1] + 6], [box[1][0] - 6, box[1][1] - 16]], { type: 'FeatureCollection', features: fs });
-      groups.push({ features: fs, path: geoPath(p) });
+      const inner = [[box[0][0] + 6, box[0][1] + 6], [box[1][0] - 6, box[1][1] - 16]];
+      if (PANEL_COUNTIES[cc] === null && fs.length > 1) {
+        // 連江縣's islands are tiny and far apart: one small cell per township (2 × 2), each fitted
+        // on its own, so every township is big enough to see and tap
+        const cols = 2, rows = Math.ceil(fs.length / cols), gap = 4;
+        const cw = (inner[1][0] - inner[0][0] - gap * (cols - 1)) / cols;
+        const ch = (inner[1][1] - inner[0][1] - gap * (rows - 1)) / rows;
+        [...fs].sort((a, b) => a.properties.code.localeCompare(b.properties.code)).forEach((f, k) => {
+          const x = inner[0][0] + (k % cols) * (cw + gap), y = inner[0][1] + Math.floor(k / cols) * (ch + gap);
+          groups.push({ features: [f], path: geoPath(geoMercator().fitExtent([[x + 2, y + 2], [x + cw - 2, y + ch - 2]], f)) });
+        });
+      } else {
+        groups.push({ features: fs, path: geoPath(geoMercator().fitExtent(inner, { type: 'FeatureCollection', features: fs })) });
+      }
       // the whole dashed box is a tap target for the county
       gInsetFrames.append('rect').attr('class', 'inset-frame hit').attr('x', box[0][0]).attr('y', box[0][1]).attr('width', bw).attr('height', bh).attr('rx', 6)
         .on('click', (ev) => { ev.stopPropagation(); navigate(urlOf(cc)); })
