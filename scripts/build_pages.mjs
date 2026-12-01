@@ -22,6 +22,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const urlOf = (code) => SITE + encodeURI(pathOf(meta, towns, code));
 const href = (code) => `/taiwan-population-heatmap/${pathOf(meta, towns, code)}`;
 const today = new Date().toISOString().slice(0, 10);
+const CC_BY = 'https://creativecommons.org/licenses/by/4.0/';
 const roc = (ym) => `${+ym.slice(0, -2) + 1911}-${ym.slice(-2)}`;
 
 function structured(code, t) {
@@ -29,17 +30,22 @@ function structured(code, t) {
     '@type': 'BreadcrumbList',
     itemListElement: t.crumbs.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: urlOf(c.code) })),
   };
-  if (code) return [crumbs, { '@type': 'WebPage', name: t.title, description: t.description, url: urlOf(code), inLanguage: 'zh-Hant-TW' }];
+  if (code) return [crumbs, { '@type': 'WebPage', name: t.title, description: t.description, url: urlOf(code), inLanguage: 'zh-Hant-TW', license: CC_BY }];
   return [
     {
       '@type': 'WebApplication', name: '台灣人口熱圖', url: SITE, description: t.description,
       applicationCategory: 'ReferenceApplication', operatingSystem: 'Web', inLanguage: 'zh-Hant-TW',
-      isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'TWD' },
+      isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'TWD' }, license: CC_BY,
     },
     {
       '@type': 'Dataset', name: '台灣各鄉鎮市區、村里戶籍人口變化', url: SITE, description: t.description,
-      creator: { '@type': 'GovernmentOrganization', name: '內政部戶政司', url: 'https://www.ris.gov.tw/' },
-      license: 'https://data.gov.tw/license', isAccessibleForFree: true,
+      creator: { '@type': 'Person', name: 'yyc1217', url: 'https://github.com/yyc1217' },
+      license: CC_BY, isAccessibleForFree: true,
+      // processed from 內政部戶政司's open data, itself under the Open Government Data License 1.0
+      isBasedOn: {
+        '@type': 'Dataset', name: '戶籍人口統計開放資料', url: 'https://www.ris.gov.tw/rs-opendata/api/Main/docs/v1', license: 'https://data.gov.tw/license',
+        creator: { '@type': 'GovernmentOrganization', name: '內政部戶政司', url: 'https://www.ris.gov.tw/' },
+      },
       temporalCoverage: `2018-01/${roc(meta.end)}`, spatialCoverage: { '@type': 'Place', name: '臺灣' },
       variableMeasured: ['戶籍人口', '人口增加數', '社會增加（遷入 − 遷出）', '自然增加（出生 − 死亡）', '出生數', '出生率', '65 歲以上人口比例', '0–14 歲人口比例'],
       distribution: { '@type': 'DataDownload', encodingFormat: 'text/csv', contentUrl: 'https://github.com/yyc1217/taiwan-population-heatmap/tree/main/data/raw' },

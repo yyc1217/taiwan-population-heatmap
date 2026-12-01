@@ -2,6 +2,7 @@
   "name": "taiwan-population-heatmap",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "fetch": "python3 scripts/fetch_ris.py",

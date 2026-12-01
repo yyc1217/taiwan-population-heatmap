@@ -259,13 +259,13 @@ export function openAbout() {
         <li><b>人口</b>：${ext('https://www.ris.gov.tw/app/portal/346', '內政部戶政司')}戶籍人口統計開放資料，民國 107 年 1 月起（ODRP013 人口、ODRP011 遷入遷出、ODRP012／ODRP060 出生與死亡、ODRP014 年齡）。</li>
         ${store.META.birthsEstimated?.length ? `<li>出生與死亡：戶政司沒有提供 ${store.META.birthsEstimated.join('、')}的資料，這幾個月以前後月份的平均估算。</li>` : ''}
         <li><b>界圖</b>：內政部國土測繪中心村里界圖，經 pdmaptw 簡化。</li>
-        <li><b>授權</b>：政府資料開放授權條款。原始資料與程式公開在 ${ext('https://github.com/yyc1217/taiwan-population-heatmap', 'GitHub')}，可自由下載使用。</li>
+        <li><b>授權</b>：網站內容、地圖與下載的 GIF／MP4 採 ${ext('https://creativecommons.org/licenses/by/4.0/deed.zh-hant', '創用 CC 姓名標示 4.0（CC BY 4.0）')}，轉載、改作、商業使用都可以，請註明「台灣人口熱圖」與資料來源內政部戶政司。程式碼採 ${ext('https://github.com/yyc1217/taiwan-population-heatmap/blob/main/LICENSE', 'MIT')}；原始資料依${ext('https://data.gov.tw/license', '政府資料開放授權條款第 1 版')}；使用的第三方套件見${ext('https://github.com/yyc1217/taiwan-population-heatmap/blob/main/THIRD_PARTY_NOTICES.md', '授權聲明')}。</li>
         <li>戶籍人口不等於實際居住人口，例如在外地工作或讀書、但戶籍沒有遷的人。</li>
         <li>人口很少的里（200 人以下），比率容易因為少數人進出而大幅變動。</li>
       </ul>
     </details>
 
-    <p class="source">原始碼與原始資料：${ext('https://github.com/yyc1217/taiwan-population-heatmap', 'github.com/yyc1217/taiwan-population-heatmap')}</p>
+    <p class="source">原始碼與原始資料：${ext('https://github.com/yyc1217/taiwan-population-heatmap', 'github.com/yyc1217/taiwan-population-heatmap')}<br>網站內容採 ${ext('https://creativecommons.org/licenses/by/4.0/deed.zh-hant', 'CC BY 4.0')}，程式碼採 MIT 授權。</p>
     <p class="coffee">Buy me a coffee ${ext('https://diiosukorea.blogspot.com/p/blog-page.html?utm_source=taiwan-population-heatmap&utm_medium=website&utm_campaign=buy_me_a_coffee&utm_content=help_sheet', '<span role="img" aria-label="請我喝咖啡">☕</span>')}</p>
   </div>`);
 }

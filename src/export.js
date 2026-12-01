@@ -11,7 +11,7 @@ import { $, esc, metric, metricLabel, state, store, tl } from './state.js';
 import { frameLabel, tlFrames } from './timeline.js';
 import { recolor, tlStop } from './playback.js';
 
-const SITE_TEXT = 'yyc1217.github.io/taiwan-population-heatmap ・ 資料：內政部戶政司';
+const SITE_TEXT = ['yyc1217.github.io/taiwan-population-heatmap', '資料：內政部戶政司 ・ 授權：CC BY 4.0'];
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 // timing of the animation: glide steps between frames, how long each frame holds
@@ -36,7 +36,7 @@ async function canMp4() {
   return mp4Ok;
 }
 
-const HEAD = 62, LEGEND = 58, FOOT = 26;
+const HEAD = 62, LEGEND = 58, FOOT = 42;
 function canvasSize(scale) {
   const vb = svg.node().viewBox.baseVal;
   const even = (v) => Math.round(v / 2) * 2;
@@ -141,7 +141,8 @@ function compose(ctx, scale, img, info, label) {
   ctx.textAlign = 'left';
   ctx.fillStyle = v('--text-2');
   ctx.font = `500 11px ${font}`;
-  ctx.fillText(SITE_TEXT, 16, HEAD + mapH + LEGEND + 16, W - 32);
+  ctx.fillText(SITE_TEXT[0], 16, HEAD + mapH + LEGEND + 14, W - 32);
+  ctx.fillText(SITE_TEXT[1], 16, HEAD + mapH + LEGEND + 30, W - 32);
 }
 
 // every picture of the animation as [values to paint, frame label, duration in ms]

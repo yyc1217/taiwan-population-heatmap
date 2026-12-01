@@ -212,6 +212,21 @@ BASE_URL=https://yyc1217.github.io/taiwan-population-heatmap/ npm test   # 測�
 npm run build && (npx vite preview --port 4173 &) && node scripts/make_og.mjs
 ```
 
+## 授權
+
+| 內容 | 授權 |
+|---|---|
+| 程式碼（`src/`、`scripts/`、`tests/`、設定檔） | [MIT](LICENSE)，Copyright (c) 2026 yyc1217 |
+| 網站內容與產出：地圖、處理後的資料（`public/data/`）、頁面文字、分享預覽圖、網站製作的 GIF／MP4 | [創用 CC 姓名標示 4.0（CC BY 4.0）](https://creativecommons.org/licenses/by/4.0/deed.zh-hant) |
+| 原始資料（`data/raw/`）與界圖 | 內政部戶政司、內政部國土測繪中心，依[政府資料開放授權條款第 1 版](https://data.gov.tw/license) |
+| 第三方套件 | 各自的授權，見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)（d3、topojson-client：ISC；gifenc：MIT；mediabunny：MPL-2.0） |
+
+轉載或改作網站內容時，請註明「台灣人口熱圖（https://yyc1217.github.io/taiwan-population-heatmap/ ）」以及資料來源「內政部戶政司」，例如：
+
+> 圖：台灣人口熱圖，CC BY 4.0；資料：內政部戶政司
+
+政府資料開放授權條款第 1 版與 CC BY 4.0 相容，兩者都只要求標示出處，可以商業使用。
+
 ## Buy me a coffee
 
 [☕](https://diiosukorea.blogspot.com/p/blog-page.html?utm_source=taiwan-population-heatmap&utm_medium=github&utm_campaign=buy_me_a_coffee&utm_content=readme)

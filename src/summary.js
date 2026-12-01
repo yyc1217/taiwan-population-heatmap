@@ -98,7 +98,7 @@ export function placeText(meta, towns, villages, code, href) {
     const sib = Object.keys(towns).filter((t) => t.startsWith(cc) && t !== code).map((t) => ({ code: t, name: townShort(towns, t) }));
     html += `<h2>${esc(d.county)}其他鄉鎮市區</h2><p><a href="${esc(href(cc))}">${esc(d.county)}全部</a></p>${links(sib)}`;
   }
-  html += `<p class="src">資料：內政部戶政司戶籍人口統計，更新至 ${esc(meta.endLabel)}。人口增減已扣除村里界線調整。</p>`;
+  html += `<p class="src">資料：內政部戶政司戶籍人口統計，更新至 ${esc(meta.endLabel)}。人口增減已扣除村里界線調整。網站內容採 CC BY 4.0 授權。</p>`;
 
   const crumbs = [{ name: NAME, code: '' }];
   if (level) crumbs.push({ name: meta.counties[code.slice(0, 5)].name, code: code.slice(0, 5) });
