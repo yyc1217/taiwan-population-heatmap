@@ -305,11 +305,12 @@ table.facts td:last-child { text-align: right; }
 .dl-opts span { font-size: 13px; color: var(--text-2); line-height: 1.5; }
 .dl-opts b, .dl-opts em { color: var(--text); font-style: normal; }
 .dl-progress { display: flex; align-items: center; gap: 10px; margin: 12px 0; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.dl-progress[hidden] { display: none; }
+.dl-progress[hidden], #dl-choose[hidden] { display: none; }
+.dl-again { background: none; border: 0; color: var(--accent); padding: 8px 4px; cursor: pointer; }
 .dl-progress .bar { flex: 1; height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
 .dl-progress .bar i { display: block; height: 100%; width: 0; background: var(--accent); }
 .dl-preview { margin: 12px 0 8px; text-align: center; }
-.dl-preview img, .dl-preview video { max-width: 100%; max-height: 50vh; border: 1px solid var(--line); border-radius: 8px; }
-.dl-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.dl-preview img, .dl-preview video { max-width: 100%; max-height: 40vh; border: 1px solid var(--line); border-radius: 8px; }
+.dl-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .dl-actions a { text-decoration: none; display: inline-flex; align-items: center; }
 #sheet .hint { font-size: 13px; color: var(--text-2); margin: 6px 0; line-height: 1.5; }

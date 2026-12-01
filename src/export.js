@@ -251,6 +251,7 @@ export async function openExport() {
   const unit = tl.step === 'year' ? '以年為單位' : '以月為單位';
   openSheet(`<h2>下載動畫</h2>
     <div class="sub">${esc(metricLabel())}・${tl.mode === 'cum' ? '累計' : '當期'}・${unit}（${esc(span)}，共 ${n} 格）</div>
+    <div id="dl-choose">
     <p class="hint">會依目前畫面的範圍與縮放製作，並附上標題、年份、圖例與網站網址。</p>
     <div class="dl-opts" role="radiogroup" aria-label="格式">
       <label><input type="radio" name="dl-fmt" value="gif" checked><span><b>GIF 動畫</b>在 LINE、簡報、網頁裡會自動循環播放。顏色最多 256 色，檔案較大。</span></label>
@@ -258,7 +259,8 @@ export async function openExport() {
     </div>
     ${tl.step === 'month' ? '<p class="hint">以月為單位有一百多格，製作要比較久（MP4 在手機上可能要半分鐘以上）。</p>' : ''}
     <button class="pill-play" id="dl-go" type="button">開始製作</button>
-    <div class="dl-progress" id="dl-progress" hidden><div class="bar"><i id="dl-bar"></i></div><span id="dl-pct">0%</span></div>
+    </div>
+    <div class="dl-progress" id="dl-progress" hidden><span id="dl-what"></span><div class="bar"><i id="dl-bar"></i></div><span id="dl-pct">0%</span></div>
     <div id="dl-result"></div>`);
   canMp4().then((ok) => {
     if (ok || !$('dl-mp4')) return;
@@ -268,7 +270,11 @@ export async function openExport() {
   $('dl-go').addEventListener('click', async () => {
     const format = document.querySelector('input[name="dl-fmt"]:checked').value;
     const frame = tl.frame;
-    $('dl-go').disabled = true;
+    // while making (and after), only the progress and the result show; the choice comes back on request
+    $('dl-choose').hidden = true;
+    $('dl-what').textContent = `正在製作 ${format.toUpperCase()}…`;
+    $('dl-bar').style.width = '0';
+    $('dl-pct').textContent = '0%';
     $('dl-progress').hidden = false;
     $('dl-result').innerHTML = '';
     let blob;
@@ -279,11 +285,12 @@ export async function openExport() {
       });
     } catch (e) {
       $('dl-result').innerHTML = `<p class="hint">製作失敗：${esc(e.message)}</p>`;
+      $('dl-choose').hidden = false;
       return;
     } finally {
       tl.frame = frame;
       recolor(); // back to the frame on screen
-      if ($('dl-go')) $('dl-go').disabled = false;
+      $('dl-progress').hidden = true;
     }
     showResult(blob, fileName(format));
   });
@@ -297,10 +304,16 @@ function showResult(blob, name) {
   const media = blob.type === 'image/gif'
     ? `<img src="${url}" alt="動畫預覽">`
     : `<video src="${url}" autoplay muted loop playsinline></video>`;
-  $('dl-result').innerHTML = `<div class="dl-preview">${media}</div>
-    <div class="dl-actions">
+  // buttons first, so they are in view without scrolling past the preview
+  $('dl-result').innerHTML = `<div class="dl-actions">
       <a class="pill-play" id="dl-save" href="${url}" download="${esc(name)}">儲存檔案（${fmtSize(blob.size)}）</a>
       ${canShare ? '<button class="pill-cmp" id="dl-share" type="button">分享…</button>' : ''}
-    </div>`;
+      <button class="dl-again" id="dl-again" type="button">改用其他格式</button>
+    </div>
+    <div class="dl-preview">${media}</div>`;
+  $('dl-again').addEventListener('click', () => {
+    $('dl-result').innerHTML = '';
+    $('dl-choose').hidden = false;
+  });
   $('dl-share')?.addEventListener('click', () => navigator.share({ files: [file], title: name }).catch(() => {}));
 }
