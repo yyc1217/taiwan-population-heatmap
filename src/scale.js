@@ -1,6 +1,6 @@
 // Colour scales: limits for the current metric / baseline, and the diverging colour function.
 import { interpolateLab, piecewise } from 'd3-interpolate';
-import { RAMPS, isAge, isBirth, val } from './constants.js';
+import { RAMPS, ageRec, ageShare, isAge, isBirth, val } from './constants.js';
 import { ageChange, base, cache, metric, niceCeil, pct, period, scaleCache, shownTowns, shownVillages, state, store, tl, tlCache } from './state.js';
 import { ageSeriesOf, seriesOf, tlBase, tlFrames, tlRec } from './timeline.js';
 
@@ -53,7 +53,7 @@ export function ageScale() {
     const ser = ageSeriesOf(c);
     const pts = (ser ?? []).map((a, i) => [i, a]).filter(([, a]) => a && a[0] > 0);
     const pairs = tl.mode === 'cum' ? (pts.length > 1 ? [[pts[0][1], pts.at(-1)[1]]] : []) : pts.slice(1).map(([, a], i) => [pts[i][1], a]);
-    for (const [a0, a1] of pairs) if (a0[0] >= 200) vals.push((m === 'o' ? a1[1] / a1[0] - a0[1] / a0[0] : a1[2] / a1[0] - a0[2] / a0[0]));
+    for (const [a0, a1] of pairs) if (a0[0] >= 200) vals.push(ageShare(a1, m) - ageShare(a0, m));
   }
   vals.sort((a, b) => a - b);
   return (scaleCache[key] = { lo: pct(vals, 0.05), hi: pct(vals, 0.95) });
@@ -61,12 +61,7 @@ export function ageScale() {
 
 // age record of a village's data for the current (non-playback) view
 function ageRecOf(d) {
-  const a = d.a;
-  if (!a || !(a[0] > 0)) return null;
-  if (!ageChange()) return [a[0], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, a[1] / a[0], a[2] / a[0]];
-  const a0 = d.ah?.[state.period];
-  if (!a0 || !(a0[0] > 0)) return null;
-  return [a0[0], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, a[1] / a[0] - a0[1] / a0[0], a[2] / a[0] - a0[2] / a0[0]];
+  return ageChange() ? ageRec(d.a, d.ah?.[state.period] ?? null) : ageRec(d.a);
 }
 
 // two significant digits: 151.2 -> 150, 15120 -> 15000

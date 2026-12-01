@@ -282,19 +282,20 @@ def main():
         rows = [src[c] for c in codes if c in src]
         return [sum(x[j] for x in rows) for j in range(3)] if rows else None
 
+    # shares of [pop, 65+, 0-14]: o = 65+, y = 0-14, w = 15-64 (the rest)
+    def share(a, key):
+        return (a[1] if key == "o" else a[2] if key == "y" else a[0] - a[1] - a[2]) / a[0]
+
     def age_scale(recs):
         recs = [a for a in recs if a and a[0] >= MIN_POP]
-        return {
-            "o": {"lo": pct([a[1] / a[0] for a in recs], 0.05), "hi": pct([a[1] / a[0] for a in recs], 0.95)},
-            "y": {"lo": pct([a[2] / a[0] for a in recs], 0.05), "hi": pct([a[2] / a[0] for a in recs], 0.95)},
-        }
+        return {k: {"lo": pct([share(a, k) for a in recs], 0.05), "hi": pct([share(a, k) for a in recs], 0.95)} for k in ("o", "y", "w")}
 
     def change_scale(pairs):
         """pairs of ([pop, 65+, 0-14] at start, at end): limits of the share change."""
         pairs = [(a, b) for a, b in pairs if a and b and a[0] >= MIN_POP and b[0] > 0]
         out = {}
-        for key, j in (("o", 1), ("y", 2)):
-            v = [b[j] / b[0] - a[j] / a[0] for a, b in pairs]
+        for key in ("o", "y", "w"):
+            v = [share(b, key) - share(a, key) for a, b in pairs]
             out[key] = {"lo": pct(v, 0.05), "hi": pct(v, 0.95)}
         return out
 
@@ -305,7 +306,7 @@ def main():
             "month": age_month,
             "label": roc_label(age_month),
             "nat": nat,
-            "avg": {"o": round(nat[1] / nat[0], 6), "y": round(nat[2] / nat[0], 6)},
+            "avg": {k: round(share(nat, k), 6) for k in ("o", "y", "w")},
             "scales": {
                 "village": age_scale([age[c] for c in vill_codes if c in age]),
                 "town": age_scale([age_of(cs) for cs in units["town"].values()]),

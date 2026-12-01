@@ -120,16 +120,20 @@ try {
   check('age structure shows the 65+ share', (await text(page, '#legend .ends')).startsWith('65歲以上人口比例'));
   check('age legend is centred on the national share', (await text(page, '#legend .ticks')).includes('全國'));
   check('playback is hidden for the age structure', await page.isHidden('#btn-play'));
+  await page.click('#seg-unit button[data-v="w"]');
+  check('age toggle switches to 15–64', (await text(page, '#legend .ends')).startsWith('15–64歲人口比例') && (await text(page, '#legend .ticks')).includes('全國 68'));
   await page.click('#seg-unit button[data-v="r"]');
   check('age toggle switches to 0–14', (await text(page, '#legend .ends')).startsWith('0–14歲人口比例'));
   await tapBiggest(page);
   await settle(page, 800);
-  check('age card shows both shares', (await page.locator('#sheet-body .kpi').count()) === 2);
+  check('age card shows all three shares', (await page.locator('#sheet-body .kpi').count()) === 3);
   await page.click('#sheet-close');
   await page.selectOption('#sel-period', { label: '近 5 年變化' });
   check('age period shows the change in share points', (await text(page, '#legend .ends')).startsWith('0–14歲人口比例變化') && (await text(page, '#legend .ticks')).includes('百分點'));
   check('age change can be played', await page.isVisible('#btn-play'));
+  await page.click('#seg-unit button[data-v="w"]');
   await page.click('#seg-kind button[data-v="p"]');
+  check('15–64 is only offered for the age structure', (await page.isHidden('#seg-unit button[data-v="w"]')) && (await text(page, '#legend .ends')).startsWith('人口增加數'));
   await page.click('#seg-unit button[data-v="n"]');
 
   // --- name labels toggle

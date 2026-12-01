@@ -83,7 +83,7 @@ export function placeText(meta, towns, villages, code, href) {
 
   let html = `<h1>${esc(h1)}</h1>
 <p>${esc(lead)}，其中社會增加（遷入 − 遷出）${signed(r[3])} 人、自然增加（出生 − 死亡）${signed(r[2])} 人；近 1 年${change(n1)}。</p>
-<p>${esc(p5.label)}共出生 ${int(r[7])} 人，出生率每年 ${rate.toFixed(1)}‰；死亡 ${int(r[9])} 人。65 歲以上人口占 ${pct(old / pop)}，0–14 歲占 ${pct(young / pop)}${level ? `（全國分別是 ${pct(natOld / natPop)}、${pct(natYoung / natPop)}）` : ''}。</p>`;
+<p>${esc(p5.label)}共出生 ${int(r[7])} 人，出生率每年 ${rate.toFixed(1)}‰；死亡 ${int(r[9])} 人。65 歲以上人口占 ${pct(old / pop)}，15–64 歲占 ${pct((pop - old - young) / pop)}，0–14 歲占 ${pct(young / pop)}${level ? `（全國分別是 ${pct(natOld / natPop)}、${pct((natPop - natOld - natYoung) / natPop)}、${pct(natYoung / natPop)}）` : ''}。</p>`;
   if (k > 0) {
     // where every place shrank (or grew), the top of the list "shrank least" (or "grew least")
     const top = grow(ranked[0].rec5) > 0 ? '增加最多' : '減少最少';

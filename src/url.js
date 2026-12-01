@@ -53,7 +53,7 @@ export function readUrl() {
   const code = codeOfPath(store.META, store.TOWNS, path);
   const q = new URLSearchParams(query);
   state.kind = METRIC_OF[q.get('k')] ? q.get('k') : 'p';
-  state.unit = ['n', 'r'].includes(q.get('u')) ? q.get('u') : 'n';
+  state.unit = ['n', 'r'].includes(q.get('u')) || (q.get('u') === 'w' && state.kind === 'a') ? q.get('u') : 'n';
   state.ageLatest = !q.get('p') || q.get('p') === 'latest'; // 年齡結構: latest shares unless a period is given
   const pi = store.META.periods.findIndex((x) => x.id === (q.get('p') ?? '5y'));
   state.period = pi >= 0 ? pi : Math.max(0, store.META.periods.findIndex((x) => x.id === '5y'));
