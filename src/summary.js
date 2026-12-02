@@ -86,10 +86,12 @@ export function placeText(meta, towns, villages, code, href) {
 <p>${esc(p5.label)}共出生 ${int(r[7])} 人，出生率每年 ${rate.toFixed(1)}‰；死亡 ${int(r[9])} 人。65 歲以上人口占 ${pct(old / pop)}，15–64 歲占 ${pct((pop - old - young) / pop)}，0–14 歲占 ${pct(young / pop)}${level ? `（全國分別是 ${pct(natOld / natPop)}、${pct((natPop - natOld - natYoung) / natPop)}、${pct(natYoung / natPop)}）` : ''}。扶養比 ${pct((old + young) / (pop - old - young))}（每 100 個 15–64 歲的人扶養 ${Math.round((old + young) / (pop - old - young) * 100)} 人${level ? `，全國 ${pct((natOld + natYoung) / (natPop - natOld - natYoung))}` : ''}）。</p>`;
   if (k > 0) {
     // where every place shrank (or grew), the top of the list "shrank least" (or "grew least")
-    const top = grow(ranked[0].rec5) > 0 ? '增加最多' : '減少最少';
-    const bottom = grow(ranked.at(-1).rec5) < 0 ? '減少最多' : '增加最少';
-    html += `<h2>${esc(p5.label)}人口${top}的${d.unit}</h2><ol>${ranked.slice(0, k).map(item).join('')}</ol>`;
-    html += `<h2>${esc(p5.label)}人口${bottom}的${d.unit}</h2><ol>${ranked.slice(-k).reverse().map(item).join('')}</ol>`;
+    // a "grew most" list holds only places that grew, a "shrank most" list only places that shrank
+    const up = ranked.filter((c) => grow(c.rec5) > 0), down = ranked.filter((c) => grow(c.rec5) < 0).reverse();
+    const [top, topList] = up.length ? ['增加最多', up.slice(0, k)] : ['減少最少', ranked.slice(0, k)];
+    const [bottom, bottomList] = down.length ? ['減少最多', down.slice(0, k)] : ['增加最少', ranked.slice(-k).reverse()];
+    html += `<h2>${esc(p5.label)}人口${top}的${d.unit}</h2><ol>${topList.map(item).join('')}</ol>`;
+    html += `<h2>${esc(p5.label)}人口${bottom}的${d.unit}</h2><ol>${bottomList.map(item).join('')}</ol>`;
   }
   if (level === 0) html += `<h2>各縣市人口地圖</h2>${links(d.children)}`;
   if (level === 1) html += `<h2>${esc(d.name)}各鄉鎮市區人口地圖</h2>${links(d.children)}`;
