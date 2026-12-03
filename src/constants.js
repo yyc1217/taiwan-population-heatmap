@@ -57,7 +57,10 @@ export function ageRec(a, a0) {
   return [a0[0], a[0], 0, 0, 0, 0, 0, 0, 0, 0, 0, o - o0, y - y0, a[1], a[2], o, y, o0, y0, w - w0, nw, w, w0, d == null || d0 == null ? null : d - d0, d, d0];
 }
 
-export const INSETS = { '09007': '連江縣', '09020': '金門縣' };
+export const INSETS = { '09007': '連江縣', '09020': '金門縣', '10016': '澎湖縣' };
+// top to bottom on the national map, with each box's height relative to the others
+// (an explicit list: object keys like '10016' would otherwise come first)
+export const INSET_BOXES = [['09007', 1], ['09020', 1], ['10016', 1.5]];
 
 export const IN_MAIN = new Set(['09020060']);
 

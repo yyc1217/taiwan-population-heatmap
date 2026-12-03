@@ -96,7 +96,7 @@ try {
   await page.click('#seg-unit button[data-v="r"]');
   check('metric toggles switch the legend', (await text(page, '#legend .ends')).startsWith('社會增加率'));
   await page.click('#seg-base button[data-v="town"]');
-  check('town baseline is available on town pages', (await text(page, '#legend .ends')).includes('區各里基準'));
+  check('town baseline is available on town pages', (await text(page, '#legend .ends')).includes('區各里比'));
   await page.click('#seg-kind button[data-v="p"]');
   await page.click('#seg-unit button[data-v="n"]');
   await page.click('#seg-base button[data-v="national"]');

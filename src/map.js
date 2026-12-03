@@ -4,7 +4,7 @@ import { select } from 'd3-selection';
 import { zoom as d3zoom } from 'd3-zoom';
 import { feature, merge, mesh } from 'topojson-client';
 import { buildCompareButtons, placeCompareButtons } from './compare.js';
-import { COUNTY_INSETS, INSETS, MAIN_EXTENT, METRIC, PANEL_COUNTIES, RING, TOOLS, fitShape, inInset, isAge, mainPart, val } from './constants.js';
+import { COUNTY_INSETS, INSETS, INSET_BOXES, MAIN_EXTENT, METRIC, PANEL_COUNTIES, RING, TOOLS, fitShape, inInset, isAge, mainPart, val } from './constants.js';
 import { fullName, recOf, townNameOf } from './records.js';
 import { colorFn } from './scale.js';
 import { selectArea } from './sheet.js';
@@ -75,28 +75,49 @@ export function draw() {
     const countyMesh = mesh(topo, topo.objects.county, (a, b) => a !== b);
     outlines.push({ geom: countyMesh, path: geoPath(pMain) });
 
-    // insets for 連江縣 / 金門縣, stacked in the top-left corner
+    // insets for 連江縣 / 金門縣 / 澎湖縣, stacked in the top-left corner
     const bw = Math.min(w * 0.26, 140);
     const bh = Math.min(h * 0.16, 110);
-    Object.keys(INSETS).forEach((cc, i) => {
+    let top = pad;
+    INSET_BOXES.forEach(([cc, hk]) => {
       const fs = towns.filter((f) => f.properties.code.startsWith(cc) && inInset(f.properties.code));
-      const box = [[pad, pad + i * (bh + 8)], [pad + bw, pad + i * (bh + 8) + bh]];
+      const box = [[pad, top], [pad + bw, top + bh * hk]];
+      top += bh * hk + 8;
       const inner = [[box[0][0] + 6, box[0][1] + 6], [box[1][0] - 6, box[1][1] - 16]];
-      if (PANEL_COUNTIES[cc] === null && fs.length > 1) {
-        // 連江縣's islands are tiny and far apart: one small cell per township (2 × 2), each fitted
-        // on its own, so every township is big enough to see and tap
-        const cols = 2, rows = Math.ceil(fs.length / cols), gap = 4;
-        const cw = (inner[1][0] - inner[0][0] - gap * (cols - 1)) / cols;
-        const ch = (inner[1][1] - inner[0][1] - gap * (rows - 1)) / rows;
-        [...fs].sort((a, b) => a.properties.code.localeCompare(b.properties.code)).forEach((f, k) => {
-          const x = inner[0][0] + (k % cols) * (cw + gap), y = inner[0][1] + Math.floor(k / cols) * (ch + gap);
-          groups.push({ features: [f], path: geoPath(geoMercator().fitExtent([[x + 2, y + 2], [x + cw - 2, y + ch - 2]], f)) });
-        });
+      const spec = PANEL_COUNTIES[cc];
+      if (spec !== undefined && fs.length > 1) {
+        // islands that are tiny and far apart get small cells, each fitted on its own, laid out like
+        // their county map: 連江縣 one per township (2 × 2); 澎湖縣 the main islands across the top,
+        // 望安 and 七美 below
+        const byCode = new Map(fs.map((f) => [f.properties.code, f]));
+        const panels = spec === null
+          ? [...fs].sort((a, b) => a.properties.code.localeCompare(b.properties.code)).map((f) => ({ fs: [f] }))
+          : spec.map((p) => ({ fs: p.towns.map((t) => byCode.get(t)).filter(Boolean), wide: p.wide })).filter((p) => p.fs.length);
+        const rows = [];
+        let pair = [];
+        for (const p of panels) {
+          if (p.wide) rows.push([p]);
+          else if (pair.push(p) === 2) { rows.push(pair); pair = []; }
+        }
+        if (pair.length) rows.push(pair);
+        const gap = 4, weight = (r) => (r[0].wide ? 2.4 : 1);
+        const W = inner[1][0] - inner[0][0];
+        const H = inner[1][1] - inner[0][1] - gap * (rows.length - 1);
+        const total = rows.reduce((t, r) => t + weight(r), 0);
+        let y = inner[0][1];
+        for (const r of rows) {
+          const rh = (H * weight(r)) / total, cw = (W - gap * (r.length - 1)) / r.length;
+          r.forEach((p, j) => {
+            const x = inner[0][0] + j * (cw + gap);
+            groups.push({ features: p.fs, path: geoPath(geoMercator().fitExtent([[x + 2, y + 2], [x + cw - 2, y + rh - 2]], { type: 'FeatureCollection', features: p.fs })) });
+          });
+          y += rh + gap;
+        }
       } else {
         groups.push({ features: fs, path: geoPath(geoMercator().fitExtent(inner, { type: 'FeatureCollection', features: fs })) });
       }
       // the whole dashed box is a tap target for the county
-      gInsetFrames.append('rect').attr('class', 'inset-frame hit').attr('x', box[0][0]).attr('y', box[0][1]).attr('width', bw).attr('height', bh).attr('rx', 6)
+      gInsetFrames.append('rect').attr('class', 'inset-frame hit').attr('x', box[0][0]).attr('y', box[0][1]).attr('width', bw).attr('height', box[1][1] - box[0][1]).attr('rx', 6)
         .on('click', (ev) => { ev.stopPropagation(); navigate(urlOf(cc)); })
         .append('title').text(`查看${INSETS[cc]}`);
       gInsetFrames.append('text').attr('class', 'label').attr('x', box[0][0] + bw / 2).attr('y', box[1][1] - 4).style('font-size', '11px').text(INSETS[cc]);
@@ -308,7 +329,7 @@ export function drawLegend(color) {
   const baseTxt = !state.county ? '全國鄉鎮市區' : base() === 'national' ? '全國各里' : base() === 'compare' ? '比較範圍各里' : base() === 'town' ? `${townNameOf(state.town).slice(3)}各里` : `${store.META.counties[state.county].name}各里`;
   $('legend').innerHTML = `
     <div class="scale">
-      <div class="ends">${esc(metricLabel())}・${isAge(metric()) && !ageChange() ? esc(store.META.age.label) : tl.on ? (tl.mode === 'cum' ? '累計' : tl.step === 'year' ? '每年' : '每月') : esc(period().label)}・${esc(baseTxt)}基準</div>
+      <div class="ends">${esc(metricLabel())}・${isAge(metric()) && !ageChange() ? esc(store.META.age.label) : tl.on ? (tl.mode === 'cum' ? '累計' : tl.step === 'year' ? '每年' : '每月') : esc(period().label)}・跟${esc(baseTxt)}比</div>
       <div class="ramp" style="background:linear-gradient(90deg, ${stops.join(',')})"></div>
       ${legendTicks(color)}
     </div>
