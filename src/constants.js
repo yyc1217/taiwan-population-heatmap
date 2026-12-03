@@ -131,8 +131,9 @@ export const MAIN_EXTENT = { type: 'MultiPoint', coordinates: [[119.3, 21.88], [
 export const RAMPS = {
   cold: ['#0e3d7e', '#1b64be', '#338ced', '#84b9f3', '#cce3fd'],
   mid: '#efefef',
-  // rates: green (down) – orange (up), and one orange for rates without a sign
-  rateCold: ['#25541a', '#3d8a2b', '#63b342', '#a5d58f', '#dbefd1'],
+  // rates: indigo (down) – orange (up), and one orange for rates without a sign
+  // (indigo, not green: green and orange look alike to red–green colour-blind readers)
+  rateCold: ['#1c1a5e', '#3a3a9e', '#6a6fc9', '#a6abe3', '#d9dcf5'],
   rateHot: ['#fde0c2', '#fbb06a', '#ef7d24', '#c85a0c', '#7f3608'],
   rateSeq: ['#fff3e6', '#fdd9b4', '#fbb06a', '#ef7d24', '#c85a0c', '#963f07', '#5e2604'],
   hot: ['#fdd5cf', '#f59a8a', '#e5574a', '#c0302a', '#7f1d1d'],

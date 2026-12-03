@@ -196,7 +196,7 @@ export function openAbout() {
     <h3>怎麼看顏色</h3>
     <ul class="key">
       <li>${sw(RAMPS.hot[4])}${sw(RAMPS.cold[0])}<span><b>人數</b>：紅色是增加、藍色是減少，越深變化越大</span></li>
-      <li>${sw(RAMPS.rateHot[3])}${sw(RAMPS.rateCold[0])}<span><b>比率</b>：橘色是增加、綠色是減少，越深變化越大</span></li>
+      <li>${sw(RAMPS.rateHot[3])}${sw(RAMPS.rateCold[0])}<span><b>比率</b>：橘色是增加、靛藍色是減少，越深變化越大</span></li>
       <li>${sw(RAMPS.mid)}<span><b>灰色</b>：接近 0，沒什麼變化</span></li>
       <li><i class="sw nd"></i><span><b>斜線</b>：沒有資料，例如期間內才新設的里</span></li>
     </ul>
