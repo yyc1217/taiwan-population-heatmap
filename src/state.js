@@ -14,6 +14,7 @@ export const state = {
   selected: null,
   sort: 'desc',
   labels: true, // show county / town / village names on the map
+  fade: false, // fade the rates of small villages (the viewer's choice, off by default)
   ageLatest: false, // 年齡結構: the latest shares (true) or their change over the period (false)
 };
 

@@ -97,6 +97,16 @@ try {
   check('metric toggles switch the legend', (await text(page, '#legend .ends')).startsWith('社會增加率'));
   await page.click('#seg-base button[data-v="town"]');
   check('town baseline is available on town pages', (await text(page, '#legend .ends')).includes('區各里比'));
+  // fading small villages: offered for rates on village maps, off by default, kept in the URL
+  const fills = () => page.$$eval('#map path.area:not(.off)', (ps) => ps.map((e) => e.getAttribute('fill')).join('|'));
+  const plain = await fills();
+  check('the fade box is offered for rates and starts unticked', (await page.isVisible('#fade-toggle')) && !(await page.isChecked('#fade-toggle')));
+  await page.check('#fade-toggle');
+  await settle(page, 300);
+  check('ticking it fades small villages and goes into the link', (await fills()) !== plain && (await page.evaluate(() => location.search)).includes('f=1'));
+  await page.uncheck('#fade-toggle');
+  await settle(page, 300);
+  check('unticking it restores the colours', (await fills()) === plain);
   await page.click('#seg-kind button[data-v="p"]');
   await page.click('#seg-unit button[data-v="n"]');
   await page.click('#seg-base button[data-v="national"]');

@@ -212,6 +212,12 @@ export async function init() {
   $('btn-play').addEventListener('click', tlOpen);
   $('tl-close').addEventListener('click', tlClose);
   $('tl-export').addEventListener('click', openExport);
+  // the legend's "fade small villages" box (the legend is redrawn, so listen on the container)
+  $('legend').addEventListener('change', (e) => {
+    if (e.target.id !== 'fade-toggle') return;
+    state.fade = e.target.checked;
+    if (tl.on) { recolor(); writeUrl(); } else rerender();
+  });
   $('tl-toggle').addEventListener('click', () => (tl.playing ? tlStop() : tlPlay()));
   $('tl-slider').addEventListener('input', (e) => {
     tl.frame = +e.target.value; // read before tlStop(), which redraws the slider from tl.frame

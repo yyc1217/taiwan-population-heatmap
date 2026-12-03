@@ -17,6 +17,7 @@ export function settingsQuery(layers = []) {
   const p = state.kind === 'a' && state.ageLatest ? 'latest' : period().id;
   if (p !== '5y') q.set('p', p);
   if (state.base !== 'national') q.set('b', state.base);
+  if (state.fade) q.set('f', '1');
   if (tl.on) q.set('tl', `${tl.mode}.${tl.step}.${tl.frame}`);
   return q.toString();
 }
@@ -58,6 +59,7 @@ export function readUrl() {
   const pi = store.META.periods.findIndex((x) => x.id === (q.get('p') ?? '5y'));
   state.period = pi >= 0 ? pi : Math.max(0, store.META.periods.findIndex((x) => x.id === '5y'));
   state.base = ['national', 'county', 'town', 'compare'].includes(q.get('b')) ? q.get('b') : 'national';
+  state.fade = q.get('f') === '1';
   const t = (q.get('tl') ?? '').split('.');
   store.pendingTl = ['cum', 'step'].includes(t[0]) && ['year', 'month'].includes(t[1]) ? { mode: t[0], step: t[1], frame: Math.max(0, parseInt(t[2], 10) || 0) } : null;
   const cc = code.slice(0, 5);

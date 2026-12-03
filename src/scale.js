@@ -125,7 +125,8 @@ export function colorFn() {
     return hotI(Math.min(d / (th - tc), 1));
   };
   // pop: the area's population; rates of small villages fade toward the neutral grey
-  const fades = isRate(m) && !!state.county;
+  const fadable = isRate(m) && !!state.county; // village maps of rates can fade
+  const fades = fadable && state.fade;
   const fn = (v, pop) => {
     if (v == null || Number.isNaN(v)) return null;
     const c = base(v);
@@ -133,6 +134,7 @@ export function colorFn() {
     return k >= 1 ? c : interpolateLab(r.mid, c)(k);
   };
   fn.fades = fades;
+  fn.fadable = fadable;
   fn.lo = lo;
   fn.hi = hi;
   fn.center = center;
