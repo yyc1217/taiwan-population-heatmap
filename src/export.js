@@ -150,9 +150,12 @@ function plan(format) {
   const frames = tlFrames();
   const m = metric();
   const nodes = gAreas.selectAll('path.area').nodes().filter((n) => n.__data__);
-  const vals = frames.map((_, i) => {
+  const vals = [], pops = [];
+  frames.forEach((_, i) => {
     tl.frame = i;
-    return nodes.map((n) => val(recOf(n.__data__.code), m));
+    const recs = nodes.map((n) => recOf(n.__data__.code));
+    vals.push(recs.map((r) => val(r, m)));
+    pops.push(recs.map((r) => r?.[0]));
   });
   const t = timing(format);
   const shots = [];
@@ -164,17 +167,17 @@ function plan(format) {
         shots.push([vals[i].map((v, j) => {
           const a = vals[i - 1][j];
           return v == null || a == null ? v : a + (v - a) * e;
-        }), label, t.glideMs]);
+        }), label, t.glideMs, pops[i]]);
       }
     }
-    shots.push([vals[i], label, i === frames.length - 1 ? t.lastMs : t.holdMs]);
+    shots.push([vals[i], label, i === frames.length - 1 ? t.lastMs : t.holdMs, pops[i]]);
   });
   return { nodes, shots };
 }
 
-function paint(nodes, values, color) {
+function paint(nodes, values, color, pops) {
   nodes.forEach((n, j) => {
-    const c = color(values[j]);
+    const c = color(values[j], pops?.[j]);
     n.setAttribute('fill', c ?? 'url(#nodata)');
     n.classList.toggle('nodata', !c);
   });
@@ -195,7 +198,7 @@ async function render(format, progress) {
   const styles = mapStyles();
   const { nodes, shots } = plan(format);
   const draw = async (k) => {
-    paint(nodes, shots[k][0], color);
+    paint(nodes, shots[k][0], color, shots[k][3]);
     compose(ctx, scale, await svgImage(styles), info, shots[k][1]);
     progress((k + 1) / shots.length);
   };

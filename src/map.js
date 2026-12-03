@@ -252,7 +252,7 @@ export function draw() {
       const code = f.properties.code;
       const rec = recOf(code);
       const v = val(rec, metric());
-      const c = color(v);
+      const c = color(v, rec?.[0]);
       // codes with letters (…S01 islets, …P01 ports, …R01 rivers) are land outside any village
       if (!/^\d+$/.test(code)) {
         gAreas.append('path').attr('d', g.path(f)).attr('class', 'area off');
@@ -332,6 +332,7 @@ export function drawLegend(color) {
       <div class="ends">${esc(metricLabel())}・${isAge(metric()) && !ageChange() ? esc(store.META.age.label) : tl.on ? (tl.mode === 'cum' ? '累計' : tl.step === 'year' ? '每年' : '每月') : esc(period().label)}・跟${esc(baseTxt)}比</div>
       <div class="ramp" style="background:linear-gradient(90deg, ${stops.join(',')})"></div>
       ${legendTicks(color)}
+      ${color.fades ? '<div class="fade-note">人口不到 1,000 人的里顏色較淡：人口少，比率容易被幾個人影響</div>' : ''}
     </div>
     <div class="nd"><i></i>無資料</div>`;
   $('legend').title = `色階上下限取${baseTxt}（人口 ≥ 200 的${unit}）第 5 與第 95 百分位數中離中間值較遠者，兩邊對稱${color.log ? '（對數色階：以中位數的倍數計）' : ''}`;

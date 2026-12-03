@@ -94,7 +94,7 @@ export function selectArea(code, keepScroll = false) {
       const cur = metric();
       // four cards, two by two: short titles (the subtitle says whether these are shares or changes)
       const short = { o: '65歲以上', w: '15–64歲', y: '0–14歲', d: '扶養比' };
-      const kpi = (m) => `<div class="kpi${cur === m ? ' on' : ''}"><div class="k">${short[m]}${ageChange() ? '變化' : ''}</div><div class="v"><i style="background:${cur === m ? color(val(rec, m)) : 'transparent'}"></i>${fmtVal(val(rec, m), m)}</div></div>`;
+      const kpi = (m) => `<div class="kpi${cur === m ? ' on' : ''}"><div class="k">${short[m]}${ageChange() ? '變化' : ''}</div><div class="v"><i style="background:${cur === m ? color(val(rec, m), rec[0]) : 'transparent'}"></i>${fmtVal(val(rec, m), m)}</div></div>`;
       const rows = ageChange()
         ? [
           ['65歲以上比例', `${fmtShare(rec[17])} → ${fmtShare(rec[15])}`],
@@ -120,7 +120,7 @@ export function selectArea(code, keepScroll = false) {
     html += `<p class="note">${tl.on ? '此時這個里還沒設立，沒有資料。' : state.county ? '此里在期間起點尚未設立（新設里），無法計算這段期間的增長。可改選較短的期間。' : '無資料。'}</p>`;
   } else {
     const cur = metric();
-    const kpi = (m) => `<div class="kpi${cur === m ? ' on' : ''}"><div class="k">${metricLabel(m)}</div><div class="v"><i style="background:${cur === m ? color(val(rec, m)) : 'transparent'}"></i>${fmtVal(val(rec, m), m)}</div></div>`;
+    const kpi = (m) => `<div class="kpi${cur === m ? ' on' : ''}"><div class="k">${metricLabel(m)}</div><div class="v"><i style="background:${cur === m ? color(val(rec, m), rec[0]) : 'transparent'}"></i>${fmtVal(val(rec, m), m)}</div></div>`;
     // the birth view leads with births; the others with the three kinds of change
     const kpis = state.kind === 'b' ? ['b', 'br', 'z', 'x'] : ['n', 'g', 'c', 's', 'z', 'x'];
     html += `<div class="kpis">${kpis.map(kpi).join('')}</div>`;
@@ -181,7 +181,7 @@ export function openList(keepScroll = false) {
       <button data-v="desc" aria-checked="${state.sort === 'desc'}">由高到低</button>
       <button data-v="asc" aria-checked="${state.sort === 'asc'}">由低到高</button></div></div>
     <ol class="rank">${items
-      .map((x, i) => `<li data-code="${x.code}"><span class="no">${i + 1}</span><span class="sw" style="background:${color(val(x.rec, m))}"></span><span class="nm">${esc(x.name)}</span><span class="val">${fmtVal(val(x.rec, m), m)}</span></li>`)
+      .map((x, i) => `<li data-code="${x.code}"><span class="no">${i + 1}</span><span class="sw" style="background:${color(val(x.rec, m), x.rec?.[0])}"></span><span class="nm">${esc(x.name)}</span><span class="val">${fmtVal(val(x.rec, m), m)}</span></li>`)
       .join('')}</ol>`;
   openSheet(html, keepScroll);
 }

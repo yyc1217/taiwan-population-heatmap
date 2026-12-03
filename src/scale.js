@@ -1,6 +1,6 @@
 // Colour scales: limits for the current metric / baseline, and the diverging colour function.
 import { interpolateLab, piecewise } from 'd3-interpolate';
-import { RAMPS, ageRec, ageShare, isAge, isBirth, val } from './constants.js';
+import { RAMPS, ageRec, ageShare, fadeOf, isAge, isBirth, isRate, val } from './constants.js';
 import { ageChange, base, cache, metric, niceCeil, pct, period, scaleCache, shownTowns, shownVillages, state, store, tl, tlCache } from './state.js';
 import { ageSeriesOf, seriesOf, tlBase, tlFrames, tlRec } from './timeline.js';
 
@@ -119,12 +119,20 @@ export function colorFn() {
   // position on the ramp is measured in log space for the log scale (counts ≤ lo are all deepest blue)
   const tf = logScale ? (v) => Math.log(Math.max(v, lo)) : (v) => v;
   const [tl0, tc, th] = [tf(lo), tf(center), tf(hi)];
-  const fn = (v) => {
-    if (v == null || Number.isNaN(v)) return null;
+  const base = (v) => {
     const d = tf(v) - tc;
     if (d < 0) return coldI(1 - Math.min(d / (tl0 - tc), 1));
     return hotI(Math.min(d / (th - tc), 1));
   };
+  // pop: the area's population; rates of small villages fade toward the neutral grey
+  const fades = isRate(m) && !!state.county;
+  const fn = (v, pop) => {
+    if (v == null || Number.isNaN(v)) return null;
+    const c = base(v);
+    const k = fades ? fadeOf(pop) : 1;
+    return k >= 1 ? c : interpolateLab(r.mid, c)(k);
+  };
+  fn.fades = fades;
   fn.lo = lo;
   fn.hi = hi;
   fn.center = center;

@@ -63,12 +63,13 @@ export function recolor(animate = false) {
   const moving = [];
   gAreas.selectAll('path.area').each(function (d) {
     if (!d) return; // non-village land
-    const v = val(recOf(d.code), m);
+    const rec = recOf(d.code);
+    const v = val(rec, m), pop = rec?.[0];
     const prev = this.__v;
     this.__v = { key, v };
-    const c = color(v);
+    const c = color(v, pop);
     if (smooth && c && prev?.key === key && prev.v != null && prev.v !== v) {
-      moving.push([this, prev.v, v]);
+      moving.push([this, prev.v, v, pop]);
       this.classList.remove('nodata');
     }
     else setFill(this, c);
@@ -81,12 +82,12 @@ export function recolor(animate = false) {
       if (t < 1 && now - last < gap) { glide = requestAnimationFrame(step); return; }
       last = now;
       const e = ease(t);
-      for (const [el, a, b] of moving) el.setAttribute('fill', color(a + (b - a) * e));
+      for (const [el, a, b, pop] of moving) el.setAttribute('fill', color(a + (b - a) * e, pop));
       if (t < 1) glide = requestAnimationFrame(step);
       else finish = () => {};
     };
     glide = requestAnimationFrame(step);
-    finish = () => { for (const [el, , b] of moving) el.setAttribute('fill', color(b)); };
+    finish = () => { for (const [el, , b, pop] of moving) el.setAttribute('fill', color(b, pop)); };
   }
   drawLegend(color);
   updateFrameUI();

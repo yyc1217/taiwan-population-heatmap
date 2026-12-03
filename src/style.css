@@ -316,3 +316,6 @@ table.facts td:last-child { text-align: right; }
 .dl-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .dl-actions a { text-decoration: none; display: inline-flex; align-items: center; }
 #sheet .hint { font-size: 13px; color: var(--text-2); margin: 6px 0; line-height: 1.5; }
+
+/* rates of small villages are paler; say so under the legend */
+.legend .fade-note { font-size: 11px; color: var(--text-2); margin-top: 2px; }

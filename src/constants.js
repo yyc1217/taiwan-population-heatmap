@@ -10,6 +10,18 @@ export const METRIC_OF = { p: { n: 'n', r: 'g' }, s: { n: 'c', r: 's' }, z: { n:
 
 export const isCount = (m) => m === 'n' || m === 'c' || m === 'z';
 
+// rates (everything but counts): small populations swing them by a few people, so on village maps
+// their colours fade toward the neutral grey: full colour from RATE_FADE.full people, down to
+// RATE_FADE.floor at RATE_FADE.min people and below (log scale in between)
+export const isRate = (m) => !isCount(m) && m !== 'b';
+export const RATE_FADE = { full: 1000, min: 200, floor: 0.25 };
+export const fadeOf = (pop) => {
+  if (!(pop > 0)) return 1;
+  if (pop >= RATE_FADE.full) return 1;
+  const t = Math.max(0, Math.log(pop / RATE_FADE.min) / Math.log(RATE_FADE.full / RATE_FADE.min));
+  return RATE_FADE.floor + (1 - RATE_FADE.floor) * t;
+};
+
 export const isAge = (m) => m === 'o' || m === 'y' || m === 'w' || m === 'd';
 
 // from [population, 65+, 0–14]: the share of an age group (o = 65+, y = 0–14, w = 15–64, the rest),
