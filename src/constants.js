@@ -14,7 +14,7 @@ export const isCount = (m) => m === 'n' || m === 'c' || m === 'z';
 // their colours fade toward the neutral grey: full colour from RATE_FADE.full people, down to
 // RATE_FADE.floor at RATE_FADE.min people and below (log scale in between)
 export const isRate = (m) => !isCount(m) && m !== 'b';
-export const RATE_FADE = { full: 1000, min: 200, floor: 0.25 };
+export const RATE_FADE = { full: 1000, min: 300, floor: 0.1 };
 export const fadeOf = (pop) => {
   if (!(pop > 0)) return 1;
   if (pop >= RATE_FADE.full) return 1;
@@ -131,6 +131,10 @@ export const MAIN_EXTENT = { type: 'MultiPoint', coordinates: [[119.3, 21.88], [
 export const RAMPS = {
   cold: ['#0e3d7e', '#1b64be', '#338ced', '#84b9f3', '#cce3fd'],
   mid: '#efefef',
+  // rates: green (down) – orange (up), and one orange for rates without a sign
+  rateCold: ['#25541a', '#3d8a2b', '#63b342', '#a5d58f', '#dbefd1'],
+  rateHot: ['#fde0c2', '#fbb06a', '#ef7d24', '#c85a0c', '#7f3608'],
+  rateSeq: ['#fff3e6', '#fdd9b4', '#fbb06a', '#ef7d24', '#c85a0c', '#963f07', '#5e2604'],
   hot: ['#fdd5cf', '#f59a8a', '#e5574a', '#c0302a', '#7f1d1d'],
   // births: one red from light (fewest) to dark (most), so blue never reads as "negative" there
   seq: ['#fef3ef', '#fdd5cf', '#f8b0a3', '#f08068', '#e5574a', '#c0302a', '#7f1d1d'],
