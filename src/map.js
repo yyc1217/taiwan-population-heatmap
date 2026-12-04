@@ -75,13 +75,19 @@ export function draw() {
     const countyMesh = mesh(topo, topo.objects.county, (a, b) => a !== b);
     outlines.push({ geom: countyMesh, path: geoPath(pMain) });
 
-    // insets for 連江縣 / 金門縣 / 澎湖縣, stacked in the top-left corner
-    const bw = Math.min(w * 0.26, 140);
-    const bh = Math.min(h * 0.16, 110);
-    let top = pad;
+    // insets for 連江縣 / 金門縣 / 澎湖縣, stacked just west of the main island (clear of 烏坵, drawn in
+    // place at 119.46°E) and level with its north end; on narrow screens that is the left edge
+    const wide = w >= 900;
+    const bw = Math.min(w * 0.26, wide ? 180 : 140);
+    const bh = Math.min(h * 0.16, wide ? 140 : 110);
+    const [westX] = pMain([119.38, 24]);
+    const [, northY] = pMain([121.5, 25.32]);
+    const left = Math.max(pad, westX - 24 - bw);
+    // pinned to the left edge (narrow screens) the column starts at the top, clear of the west coast
+    let top = left > pad ? Math.max(pad, northY) : pad;
     INSET_BOXES.forEach(([cc, hk]) => {
       const fs = towns.filter((f) => f.properties.code.startsWith(cc) && inInset(f.properties.code));
-      const box = [[pad, top], [pad + bw, top + bh * hk]];
+      const box = [[left, top], [left + bw, top + bh * hk]];
       top += bh * hk + 8;
       const inner = [[box[0][0] + 6, box[0][1] + 6], [box[1][0] - 6, box[1][1] - 16]];
       const spec = PANEL_COUNTIES[cc];
