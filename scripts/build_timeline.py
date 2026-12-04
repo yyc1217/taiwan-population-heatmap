@@ -22,7 +22,7 @@ import json, os, sys
 from collections import defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from build_data import FIRST, MIN_POP, OUT, RAW, TOWN_ALIAS, births_series, load, months_between, num  # noqa: E402
+from build_data import FIRST, GF_MIN_WOMEN, MIN_POP, OUT, RAW, TOWN_ALIAS, births_series, load, median_age, months_between, num  # noqa: E402
 
 TL = os.path.join(OUT, "timeline")
 
@@ -196,22 +196,21 @@ def main():
     for k in age_ks:
         rows = {}
         for r in load("ODRP014", months[k]):
-            old = young = 0
+            ages, women = [0] * 101, 0
             for key, v in r.items():
                 if key.startswith("people_age_"):
-                    a = key.split("_")[2]
+                    _, _, a, sex = key.split("_")
                     a = 100 if a.startswith("100") else int(a)
-                    if a >= 65:
-                        old += int(v)
-                    elif a <= 14:
-                        young += int(v)
-            rows[r["district_code"]] = (int(r["people_total"]), old, young, int(r["household_no"]))
+                    ages[a] += int(v)
+                    if sex == "f" and 15 <= a <= 49:
+                        women += int(v)
+            rows[r["district_code"]] = (int(r["people_total"]), int(r["household_no"]), women, ages)
         age_rows[k] = rows
 
     def age_series(codes):
-        """per age year: [population, 65+, 0-14, households, boundary transfers so far]. The last is the
-        running sum of |net transfers| of the unit each month: equal at two years means no boundary
-        change in between, so their household counts can be compared."""
+        """per age year: [population, 65+, 0-14, households, women 15-49, median age, boundary transfers
+        so far]. The last is the running sum of |net transfers| of the unit each month: equal at two
+        years means no boundary change in between, so households (and women) can be compared."""
         moved, run = [0] * len(months), 0
         for k in range(1, len(months)):
             run += abs(sum(flow[k].get(c, (0, 0))[1] for c in codes))
@@ -219,7 +218,12 @@ def main():
         out = []
         for k in age_ks:
             got = [age_rows[k][c] for c in codes if c in age_rows[k]]
-            out.append([sum(x[j] for x in got) for j in range(4)] + [moved[k]] if got else None)
+            if not got:
+                out.append(None)
+                continue
+            ages = [sum(x[3][a] for x in got) for a in range(101)]
+            out.append([sum(x[0] for x in got), sum(ages[65:]), sum(ages[:15]), sum(x[1] for x in got),
+                        sum(x[2] for x in got), median_age(ages), moved[k]])
         return out
 
     village_age = {c: age_series([c]) for c in current}
@@ -228,6 +232,10 @@ def main():
     def age_scales(series):
         """share-point change limits: 累計 (last vs first available year) and 當期 (year on year)."""
         def share(a, key):  # o = 65+, y = 0-14, w = 15-64; d = dependency ratio; hp = people per household
+            if key == "ai":  # aging index; ma = median age
+                return a[1] / a[2] * 100 if a[2] else None
+            if key == "ma":
+                return a[5]
             if key == "hp":
                 return a[0] / a[3]
             if key == "d":
@@ -235,7 +243,7 @@ def main():
             return (a[1] if key == "o" else a[2] if key == "y" else a[0] - a[1] - a[2]) / a[0]
         res = {}
         for mode in ("cum", "step"):
-            vals = {"o": [], "y": [], "w": [], "d": [], "hp": [], "hn": [], "hg": []}
+            vals = {"o": [], "y": [], "w": [], "d": [], "ai": [], "ma": [], "hp": [], "hn": [], "hg": []}
             for ser in series:
                 pts = [(i, a) for i, a in enumerate(ser) if a and a[0] > 0]
                 if len(pts) < 2:
@@ -243,13 +251,42 @@ def main():
                 pairs = [(pts[0][1], pts[-1][1])] if mode == "cum" else [(pts[i - 1][1], pts[i][1]) for i in range(1, len(pts))]
                 for a, b in pairs:
                     if a[0] >= MIN_POP and a[0] - a[1] - a[2] > 0 and b[0] - b[1] - b[2] > 0:
-                        for k in ("o", "y", "w", "d"):
-                            vals[k].append(share(b, k) - share(a, k))
-                        if a[4] == b[4] and a[3] and b[3]:  # households: no boundary change in between
+                        for k in ("o", "y", "w", "d", "ai", "ma"):
+                            if share(a, k) is not None and share(b, k) is not None:
+                                vals[k].append(share(b, k) - share(a, k))
+                        if a[6] == b[6] and a[3] and b[3]:  # households: no boundary change in between
                             vals["hp"].append(share(b, "hp") - share(a, "hp"))
                             vals["hn"].append(b[3] - a[3])
                             vals["hg"].append((b[3] - a[3]) / a[3])
             res[mode] = {k: {"lo": pct(v, 0.05), "hi": pct(v, 0.95)} for k, v in vals.items()}
+        return res
+
+    def gf_scales(series, ages):
+        """general fertility rate (births per 1,000 women 15-49 a year) by year frame: 累計 from the first
+        age year, 當期 year on year. Women: the average of both ends (the end only across a boundary
+        change); left out under GF_MIN_WOMEN women."""
+        res = {}
+        ks = {k: i for i, k in enumerate(age_ks)}
+        yf = [(m, q) for m, q in frames(months, "year") if m in ks and q in ks]
+        for mode in ("cum", "step"):
+            vals, w_tot, b_tot = [], 0, 0
+            for unit, se in series.items():
+                ser = ages.get(unit)
+                if not ser:
+                    continue
+                pairs = [(yf[-1][0], 0)] if mode == "cum" and yf else yf
+                for m, b in pairs:
+                    a0, a1 = ser[ks[b]], ser[ks[m]]
+                    if not a0 or not a1:
+                        continue
+                    wf = (a0[4] + a1[4]) / 2 if a0[6] == a1[6] else a1[4]
+                    if wf < GF_MIN_WOMEN or m <= b:
+                        continue
+                    born = se.B[m] - se.B[b]
+                    vals.append(born * 1000 / wf / ((m - b) / 12))
+                    w_tot += wf * (m - b) / 12
+                    b_tot += born
+            res[mode] = {"lo": pct(vals, 0.05), "hi": pct(vals, 0.95), "c": round(b_tot * 1000 / w_tot, 3) if w_tot else 0}
         return res
 
     os.makedirs(TL, exist_ok=True)
@@ -259,6 +296,8 @@ def main():
         # month indices with age data (year frames), and share-change limits for age playback
         "ageMonths": age_ks,
         "ageScales": {"village": age_scales(village_age.values()), "town": age_scales(town_age.values())},
+        # general fertility rate by year frame (needs births and the yearly women counts)
+        "gfScales": {"village": gf_scales(villages, village_age), "town": gf_scales(towns, town_age)},
     }
     with open(os.path.join(TL, "meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, separators=(",", ":"))

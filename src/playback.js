@@ -136,7 +136,7 @@ export async function tlOpen() {
   $('loading').hidden = true;
   tl.on = true;
   tl.frame = 0;
-  if (yearlyKind(state.kind)) tl.step = 'year'; // the age structure and households are known once a year
+  if (yearlyKind(state.kind) || metric() === 'gf') tl.step = 'year'; // yearly data: age, households, women
   syncControls();
   draw();
   tlPlay();

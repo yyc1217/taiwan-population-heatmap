@@ -73,11 +73,11 @@ export const metricLabel = (m = metric()) => (hasLevel(m) && ageChange() ? `${ME
 const fmtHp = (v, signed) => (v == null ? '—' : `${signed ? (v > 0 ? '+' : v < 0 ? '−' : '±') : ''}${Math.abs(v).toFixed(2)} 人`);
 
 export const fmtVal = (v, m = metric()) =>
-  m === 'hp' ? fmtHp(v, ageChange()) : m === 'b' ? fmtInt(v == null ? v : Math.round(v)) : m === 'br' ? fmtRate(v) : isAge(m) ? (ageChange() ? fmtPts(v) : fmtShare(v)) : isCount(m) ? fmtDelta(v) : fmtPct(v);
+  m === 'hp' ? fmtHp(v, ageChange()) : m === 'b' ? fmtInt(v == null ? v : Math.round(v)) : m === 'br' || m === 'gf' ? fmtRate(v) : isAge(m) ? (ageChange() ? fmtPts(v) : fmtShare(v)) : isCount(m) ? fmtDelta(v) : fmtPct(v);
 
 // legend limits are rounded, so print them without a trailing ".0"
 export const fmtLimit = (v, m = metric()) =>
-  m === 'hp' ? fmtHp(+v.toFixed(2), ageChange()) : m === 'b' ? fmtInt(Math.round(v)) : m === 'br' ? `${+v.toFixed(1)}‰` : isAge(m) ? (ageChange() ? fmtPts(v, Number.isInteger(+(v * 100).toFixed(1)) ? 0 : 1) : `${Math.round(v * 100)}%`) : isCount(m) ? fmtDelta(v) : fmtPct(v).replace('.0%', '%');
+  m === 'hp' ? fmtHp(+v.toFixed(2), ageChange()) : m === 'b' ? fmtInt(Math.round(v)) : m === 'br' || m === 'gf' ? `${+v.toFixed(1)}‰` : isAge(m) ? (ageChange() ? fmtPts(v, Number.isInteger(+(v * 100).toFixed(1)) ? 0 : 1) : `${Math.round(v * 100)}%`) : isCount(m) ? fmtDelta(v) : fmtPct(v).replace('.0%', '%');
 
 export const rocLabel = (ym) => `${+ym.slice(0, -2)}年${+ym.slice(-2)}月`;
 

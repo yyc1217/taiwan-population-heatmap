@@ -150,6 +150,7 @@ export function aggRec(towns, isCounty) {
   if (isCounty) return store.META.counties[isCounty].v[state.period];
   const recs = towns.map((t) => store.TOWNS[t]?.v[state.period]).filter(Boolean);
   if (!recs.length) return null;
+  if (recs.length === 1) return recs[0]; // one town: its own record (with its general fertility rate)
   const add = (j) => recs.reduce((s, x) => s + (x[j] ?? 0), 0);
   const r = [0, 1, 2, 3, 4].map(add);
   const born = add(7), died = add(9);
@@ -173,7 +174,9 @@ export function openCompare(keepScroll = false) {
       if (!as.length) return null;
       const out = [0, 1, 2].map((j) => as.reduce((t, a) => t + a[j], 0));
       out.push(as.some((a) => a[3] == null) ? null : as.reduce((t, a) => t + a[3], 0));
-      if (as.every((a) => a.length > 4)) out.push(as.reduce((t, a) => t + a[4], 0));
+      out.push(as.reduce((t, a) => t + (a[4] ?? 0), 0)); // women 15–49
+      out.push(as.length === 1 ? as[0][5] : null); // the median age of a sum is unknown
+      if (as.every((a) => a.length > 6)) out.push(as.reduce((t, a) => t + a[6], 0));
       return out;
     };
     const townsOf = (u) => (u.county ? Object.keys(store.TOWNS).filter((t) => t.startsWith(u.county)) : u.towns);
@@ -200,7 +203,7 @@ export function openCompare(keepScroll = false) {
     : isAge(m)
     ? [['總人口', (r) => fmtInt(r[0])], ['65歲以上', (r) => fmtInt(r[13])], ['65歲以上比例', (r) => fmtShare(r[11]), 'o'], ['15–64歲比例', (r) => fmtShare(r[19]), 'w'], ['0–14歲比例', (r) => fmtShare(r[12]), 'y'], ['扶養比', (r) => fmtShare(r[23]), 'd']]
     : state.kind === 'b'
-    ? [['期初人口', (r) => fmtInt(r[0])], [metricLabel('b'), (r) => fmtVal(val(r, 'b'), 'b'), 'b'], ['出生率', (r) => fmtVal(r[8], 'br'), 'br'], ['死亡數', (r) => fmtInt(r[9])], ['自然增加數', (r) => fmtVal(val(r, 'z'), 'z'), 'z']]
+    ? [['期初人口', (r) => fmtInt(r[0])], [metricLabel('b'), (r) => fmtVal(val(r, 'b'), 'b'), 'b'], ['出生率', (r) => fmtVal(r[8], 'br'), 'br'], ['一般生育率', (r) => fmtVal(val(r, 'gf'), 'gf'), 'gf'], ['死亡數', (r) => fmtInt(r[9])], ['自然增加數', (r) => fmtVal(val(r, 'z'), 'z'), 'z']]
     : [['期初人口', (r) => fmtInt(r[0])], ['期末人口', (r) => fmtInt(r[1])], ['人口增加數', (r) => fmtVal(val(r, 'n'), 'n'), 'n'], ['人口增長率', (r) => fmtVal(val(r, 'g'), 'g'), 'g'], ['社會增加數', (r) => fmtVal(val(r, 'c'), 'c'), 'c'], ['社會增加率', (r) => fmtVal(val(r, 's'), 's'), 's'], ['自然增加數', (r) => fmtVal(val(r, 'z'), 'z'), 'z'], ['自然增加率', (r) => fmtVal(val(r, 'x'), 'x'), 'x']];
   const when = isYearly(m) && !ageChange() ? `資料時間 ${store.META.age.label}` : tl.on ? frameLabel(curFrame()).join(' ') : `${period().label}（${rocLabel(period().start)} → ${rocLabel(period().end)}）`;
   openSheet(`<h2>比較表</h2><div class="sub">${esc(when)}・依${metricLabel(m)}排序</div>

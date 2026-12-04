@@ -26,12 +26,13 @@ export function syncControls() {
   $('wrap-period').hidden = tl.on;
   $('btn-play').hidden = tl.on || (ageMode && state.ageLatest);
   // the age structure is only known once a year: no monthly playback
-  $('seg-tlstep').hidden = ageMode;
+  $('seg-tlstep').hidden = ageMode || metric() === 'gf'; // yearly data only: no monthly playback
   $('seg-unit').querySelector('[data-v="n"]').textContent = houseMode ? '增加數' : ageMode ? '65歲以上' : '人數';
   $('seg-unit').querySelector('[data-v="r"]').textContent = houseMode ? '增加率' : ageMode ? '0–14歲' : '比率';
   $('seg-unit').querySelector('[data-v="w"]').hidden = state.kind !== 'a'; // 15–64歲 and 扶養比: age structure only
   $('seg-unit').querySelector('[data-v="d"]').hidden = state.kind !== 'a';
   $('seg-unit').querySelector('[data-v="p"]').hidden = !houseMode; // 每戶人數: households only
+  $('seg-unit').querySelector('[data-v="f"]').hidden = state.kind !== 'b'; // 一般生育率: births only
   $('timeline').hidden = !tl.on;
   $('frame-label').hidden = !tl.on;
   for (const [id, key] of [['seg-tlmode', 'mode'], ['seg-tlstep', 'step'], ['seg-tlspeed', 'speed']]) {
@@ -85,7 +86,7 @@ export async function go() {
   }
   $('loading').hidden = true;
   // the URL says whether playback is open (and at which frame); it opens paused
-  if (yearlyKind(state.kind) && store.pendingTl) store.pendingTl.step = 'year'; // yearly themes play by year
+  if ((yearlyKind(state.kind) || metric() === 'gf') && store.pendingTl) store.pendingTl.step = 'year'; // yearly data plays by year
   if (store.pendingTl) {
     // navigating while playing keeps playing; a shared link opens paused at its frame
     const same = tl.playing && store.pendingTl.mode === tl.mode && store.pendingTl.step === tl.step;
@@ -162,9 +163,10 @@ export async function init() {
       state[key] = v;
       if ((state.unit === 'w' || state.unit === 'd') && state.kind !== 'a') state.unit = 'n'; // ages only
       if (state.unit === 'p' && state.kind !== 'h') state.unit = 'n'; // households only
+      if (state.unit === 'f' && state.kind !== 'b') state.unit = 'n'; // births only
       if (!hasLevel(metric())) state.ageLatest = false; // household changes have no "latest"
       // yearly themes play by year only, and need their yearly data
-      if (yearlyKind(state.kind) && tl.on) {
+      if ((yearlyKind(state.kind) || metric() === 'gf') && tl.on) {
         // the age structure plays by year only, and needs its yearly data
         tlStop();
         tl.step = 'year';

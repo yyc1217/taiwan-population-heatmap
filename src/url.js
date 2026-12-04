@@ -55,7 +55,7 @@ export function readUrl() {
   const q = new URLSearchParams(query);
   state.kind = METRIC_OF[q.get('k')] ? q.get('k') : 'p';
   const u = q.get('u');
-  state.unit = ['n', 'r'].includes(u) || (['w', 'd'].includes(u) && state.kind === 'a') || (u === 'p' && state.kind === 'h') ? u : 'n';
+  state.unit = ['n', 'r'].includes(u) || (['w', 'd'].includes(u) && state.kind === 'a') || (u === 'p' && state.kind === 'h') || (u === 'f' && state.kind === 'b') ? u : 'n';
   state.ageLatest = q.get('p') === 'latest' && hasLevel(METRIC_OF[state.kind][state.unit]); // yearly themes: the change unless p=latest
   const pi = store.META.periods.findIndex((x) => x.id === (q.get('p') ?? '5y'));
   state.period = pi >= 0 ? pi : Math.max(0, store.META.periods.findIndex((x) => x.id === '5y'));

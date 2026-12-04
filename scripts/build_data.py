@@ -21,8 +21,22 @@ OUT = os.path.join(ROOT, "public", "data")
 FIRST = "10701"  # first month the coded village datasets exist
 COUNTIES = None  # counties with a village-level map; None = every county in the data
 MIN_POP = 200  # villages smaller than this are left out of the colour-scale percentiles
-AGE_KEYS = ("o", "y", "w", "d", "hp")  # 65+, 0-14, 15-64 shares; dependency ratio; people per household
-HH_KEYS = ("hn", "hg", "hp")  # household change: count, rate; change in people per household
+AGE_KEYS = ("o", "y", "w", "d", "hp", "ai", "ma")  # 65+, 0-14, 15-64 shares; dependency ratio; people per household
+HH_KEYS = ("hn", "hg", "hp")
+GF_MIN_WOMEN = 100  # below this many women aged 15-49, the general fertility rate is left out
+
+
+def median_age(ages):
+    """median age from people by age 0..100+, interpolated within the year of age (0.1 year)."""
+    total = sum(ages)
+    if not total:
+        return None
+    half, run = total / 2, 0
+    for a, n in enumerate(ages):
+        if n and run + n >= half:
+            return round(a + (half - run) / n, 1)
+        run += n
+    return 100.0  # household change: count, rate; change in people per household
 # Towns served by two household registration offices are split in the RIS data; merge them
 # back into the official town code used by the boundary maps.
 TOWN_ALIAS = {"64000051": "64000050", "64000052": "64000050", "64000121": "64000120", "64000122": "64000120"}
@@ -157,6 +171,35 @@ def main():
         cum_birth[ym], cum_death[ym] = cb, cd
         prev = ym
 
+    # --- ODRP014 (households, single-year ages by sex): read once per month
+    age_dir = os.path.join(RAW, "ODRP014")
+    age_files = sorted(f[:5] for f in os.listdir(age_dir) if f.endswith(".csv.gz")) if os.path.isdir(age_dir) else []
+    age_month = max((m for m in age_files if m <= end), default=None)
+    raw14 = {}
+
+    def raw14_at(ym):
+        """village code -> (population, households, people by age 0..100+, women aged 15-49)."""
+        if ym not in raw14:
+            out = {}
+            if ym in age_files:
+                for r in load("ODRP014", ym):
+                    ages, women = [0] * 101, 0
+                    for k, v in r.items():
+                        if k.startswith("people_age_"):
+                            _, _, a, sex = k.split("_")
+                            a = 100 if a.startswith("100") else int(a)
+                            ages[a] += int(v)
+                            if sex == "f" and 15 <= a <= 49:
+                                women += int(v)
+                    out[r["district_code"]] = (int(r["people_total"]), int(r["household_no"]), ages, women)
+            raw14[ym] = out
+        return raw14[ym]
+
+    def women_of(codes, ym):
+        data = raw14_at(ym) if ym else {}
+        got = [data[c][3] for c in codes if c in data]
+        return sum(got) if got else None
+
     def stats_for(codes_by_unit, s):
         """codes_by_unit: unit -> list of village codes. Returns unit -> record."""
         pe_, ps_ = pops[end], pops[s]
@@ -173,12 +216,19 @@ def main():
             born = sum(cum_birth[end].get(c, 0) - cum_birth[s].get(c, 0) for c in codes)
             died = sum(cum_death[end].get(c, 0) - cum_death[s].get(c, 0) for c in codes)
             years = len(months_between(s, end)) / 12
+            # general fertility rate: births per 1,000 women aged 15-49 a year (women: the average of
+            # the period's two ends; the end only where the boundary moved). Under 100 women it is
+            # too unstable to show (a birth or two swings it), so it is left out.
+            ws, we = women_of(codes, s), women_of(codes, age_month)
+            wf = None if ws is None or we is None else (we if adj else (ws + we) / 2)
+            gf = round(born * 1000 / wf / years, 3) if wf and wf >= GF_MIN_WOMEN else None
             res[unit] = {
                 "ps": pop_s, "pe": pop_e, "soc": social, "nat": natural, "adj": adj,
                 "g": round((pop_e - pop_s - adj) / pop_s, 6),
                 "s": round(social / pop_s, 6),
                 # births / deaths, and the crude birth rate: births per 1,000 people per year
                 "b": born, "d": died, "br": round(born * 1000 / pop_s / years, 3),
+                "wf": wf, "gf": gf,
             }
         return res
 
@@ -224,6 +274,11 @@ def main():
         v = [r["br"] for r in rs]
         c = sum(r["br"] * r["ps"] for r in rs) / sum(r["ps"] for r in rs) if rs else 0
         out["br"] = {"lo": pct(v, 0.05), "hi": pct(v, 0.95), "c": round(c, 3), "n": len(v)}
+        # general fertility rate: centred on the set's overall rate (weighted by women)
+        gs = [r for r in recs if r and r.get("gf") is not None]
+        v = [r["gf"] for r in gs]
+        c = sum(r["gf"] * r["wf"] for r in gs) / sum(r["wf"] for r in gs) if gs else 0
+        out["gf"] = {"lo": pct(v, 0.05), "hi": pct(v, 0.95), "c": round(c, 3), "n": len(v)}
         return out
 
     scales = {"town": {}, "village": {"national": {}}}
@@ -249,31 +304,16 @@ def main():
         return n[:3]
 
     def pack(rec):
-        # [期初, 期末, 自然增加, 社會增加, 村里調整, 增長率, 社會增加率, 出生, 出生率‰/年, 死亡]
-        return None if rec is None else [rec["ps"], rec["pe"], rec["nat"], rec["soc"], rec["adj"], rec["g"], rec["s"], rec["b"], rec["br"], rec["d"]]
-
-    # --- age structure (ODRP014, single-year ages): the latest month, and each period start for
-    # the change in the 65+ / 0-14 shares
-    age_dir = os.path.join(RAW, "ODRP014")
-    age_files = sorted(f[:5] for f in os.listdir(age_dir) if f.endswith(".csv.gz")) if os.path.isdir(age_dir) else []
-    age_month = max((m for m in age_files if m <= end), default=None)
+        # [期初, 期末, 自然增加, 社會增加, 村里調整, 增長率, 社會增加率, 出生, 出生率‰/年, 死亡, (playback
+        # only: births a year), 一般生育率‰/年 (None under GF_MIN_WOMEN women)]
+        return None if rec is None else [rec["ps"], rec["pe"], rec["nat"], rec["soc"], rec["adj"], rec["g"], rec["s"], rec["b"], rec["br"], rec["d"], None, rec["gf"]]
 
     def age_at(ym):
-        """village code -> [population, 65+, 0-14, households] for a month (empty if not downloaded)."""
+        """village code -> [population, 65+, 0-14, households, women 15-49, median age, ages] for a
+        month (empty if not downloaded); ages (people by age 0..100+) is dropped before output."""
         out = {}
-        if ym not in age_files:
-            return out
-        for r in load("ODRP014", ym):
-            old = young = 0
-            for k, v in r.items():
-                if k.startswith("people_age_"):
-                    a = k.split("_")[2]
-                    a = 100 if a.startswith("100") else int(a)
-                    if a >= 65:
-                        old += int(v)
-                    elif a <= 14:
-                        young += int(v)
-            out[r["district_code"]] = [int(r["people_total"]), old, young, int(r["household_no"])]
+        for c, (pop, hh, ages, women) in raw14_at(ym).items():
+            out[c] = [pop, sum(ages[65:]), sum(ages[:15]), hh, women, median_age(ages), ages]
         return out
 
     age = age_at(age_month) if age_month else {}
@@ -286,21 +326,31 @@ def main():
         for c, a0 in age_start_v[p["id"]].items():
             rec = result["village"][p["id"]].get(c)
             if rec is not None and rec["adj"] != 0:
-                age_start_v[p["id"]][c] = a0[:3] + [None]
+                age_start_v[p["id"]][c] = a0[:3] + [None] + a0[4:]
 
     def age_of(codes, src=None):
         src = age if src is None else src
         rows = [src[c] for c in codes if c in src]
         if not rows:
             return None
-        # households unknown (None) for any part makes the sum unknown
+        # households unknown (None) for any part makes the sum unknown; the median comes from the
+        # summed ages
         hh = None if any(x[3] is None for x in rows) else sum(x[3] for x in rows)
-        return [sum(x[j] for x in rows) for j in range(3)] + [hh]
+        ages = [sum(x[6][a] for x in rows) for a in range(101)]
+        return [sum(x[j] for x in rows) for j in range(3)] + [hh, sum(x[4] for x in rows), median_age(ages)]
+
+    def out6(a):  # what is written out: the ages are only for medians
+        return a[:6] if a else a
 
     # from [pop, 65+, 0-14]: shares o = 65+, y = 0-14, w = 15-64 (the rest), and the dependency
     # ratio d = (0-14 + 65+) / 15-64
     # and from the households a[3]: hp = people per household
+    # ai = aging index (65+ per 100 aged 0-14), ma = median age
     def share(a, key):
+        if key == "ai":
+            return a[1] / a[2] * 100 if a[2] else None
+        if key == "ma":
+            return a[5]
         if key == "hp":
             return a[0] / a[3]
         if key == "d":
@@ -310,7 +360,8 @@ def main():
     def age_scale(recs):
         recs = [a for a in recs if a and a[0] >= MIN_POP]
         recs = [a for a in recs if a[0] - a[1] - a[2] > 0 and a[3]]
-        return {k: {"lo": pct([share(a, k) for a in recs], 0.05), "hi": pct([share(a, k) for a in recs], 0.95)} for k in AGE_KEYS}
+        vals = {k: [x for x in (share(a, k) for a in recs) if x is not None] for k in AGE_KEYS}
+        return {k: {"lo": pct(v, 0.05), "hi": pct(v, 0.95)} for k, v in vals.items()}
 
     def change_scale(pairs):
         """pairs of ([pop, 65+, 0-14] at start, at end): limits of the share change."""
@@ -318,7 +369,7 @@ def main():
         out = {}
         for key in AGE_KEYS:
             if key != "hp":
-                v = [share(b, key) - share(a, key) for a, b in pairs]
+                v = [share(b, key) - share(a, key) for a, b in pairs if share(a, key) is not None and share(b, key) is not None]
                 out[key] = {"lo": pct(v, 0.05), "hi": pct(v, 0.95)}
         # households: only where both ends are known (no boundary change in between)
         hh = [(a, b) for a, b in pairs if a[3] and b[3]]
@@ -367,7 +418,7 @@ def main():
         "source": "內政部戶政司 戶籍人口統計（ODRP011、ODRP013、ODRP014）",
     }
     for cc in meta["counties"]:
-        meta["counties"][cc]["a"] = age_of(units["county"][cc])
+        meta["counties"][cc]["a"] = age_of(units["county"][cc])  # (age_of already leaves the ages out)
         meta["counties"][cc]["ah"] = [age_of(units["county"][cc], age_start[p["id"]]) for p in periods]
     with open(os.path.join(OUT, "meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, separators=(",", ":"))
@@ -385,7 +436,7 @@ def main():
 
     for cc in COUNTIES:
         vill = {
-            c: {"n": names[c][1], "t": c[:8], "a": age.get(c), "ah": [age_start_v[p["id"]].get(c) for p in periods], "v": [pack(result["village"][p["id"]].get(c)) for p in periods]}
+            c: {"n": names[c][1], "t": c[:8], "a": out6(age.get(c)), "ah": [out6(age_start_v[p["id"]].get(c)) for p in periods], "v": [pack(result["village"][p["id"]].get(c)) for p in periods]}
             for c in vill_codes
             if c.startswith(cc)
         }

@@ -143,7 +143,7 @@ export function selectArea(code, keepScroll = false) {
     const cur = metric();
     const kpi = (m) => `<div class="kpi${cur === m ? ' on' : ''}"><div class="k">${metricLabel(m)}</div><div class="v"><i style="background:${cur === m ? color(val(rec, m), rec[0]) : 'transparent'}"></i>${fmtVal(val(rec, m), m)}</div></div>`;
     // the birth view leads with births; the others with the three kinds of change
-    const kpis = state.kind === 'b' ? ['b', 'br', 'z', 'x'] : ['n', 'g', 'c', 's', 'z', 'x'];
+    const kpis = state.kind === 'b' ? ['b', 'br', 'gf', 'z'] : ['n', 'g', 'c', 's', 'z', 'x'];
     html += `<div class="kpis">${kpis.map(kpi).join('')}</div>`;
     const rows = [
       ['期初人口', fmtInt(rec[F.ps])],
@@ -171,7 +171,7 @@ export function selectArea(code, keepScroll = false) {
     html += `<table class="facts">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`;
     if (rec[F.adj]) html += `<p class="note">期間內有村里界線調整，「人口增長率」已扣除調整造成的人口移轉，只計自然增加與社會增加。</p>`;
     if (rec[F.ps] < 200) html += `<p class="note">人口少於 200 人，比率容易劇烈波動，解讀時請留意。</p>`;
-    if (state.kind === 'b') html += `<p class="note">出生率＝期間出生數 ÷ 期初人口，換算成每年每千人。${store.META.birthsEstimated?.length ? `${store.META.birthsEstimated.join('、')}戶政司未提供資料，以前後月份平均估算。` : ''}</p>`;
+    if (state.kind === 'b') html += `<p class="note">出生率＝期間出生數 ÷ 期初人口，換算成每年每千人。一般生育率＝期間出生數 ÷ 15–49 歲女性（期初期末平均），換算成每年每千人；15–49 歲女性不到 100 人時不計算（—）。${store.META.birthsEstimated?.length ? `${store.META.birthsEstimated.join('、')}戶政司未提供資料，以前後月份平均估算。` : ''}</p>`;
   }
 
   if (state.county && !state.town) {

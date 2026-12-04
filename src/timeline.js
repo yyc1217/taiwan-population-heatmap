@@ -1,5 +1,5 @@
 // Playback data: decoding monthly series, frames, and records for a frame.
-import { isBirth, yearlyKind } from './constants.js';
+import { GF_MIN_WOMEN, isBirth, yearlyKind } from './constants.js';
 import { ccOf, comparing, getJSON, involvedCounties, metric, rocLabel, state, store, tl, tlCache } from './state.js';
 
 // Encoded series (see scripts/build_timeline.py): i = first month index, p = [P[i], ΔP...],
@@ -35,7 +35,7 @@ export async function ensureTimeline() {
     tlCache[key] = out;
   }));
   // yearly age structure, only for 年齡結構
-  if (yearlyKind(state.kind)) {
+  if (yearlyKind(state.kind) || metric() === 'gf') {
     await Promise.all(keys.filter((k) => !tlCache[`age:${k}`]).map(async (key) => {
       tlCache[`age:${key}`] = await getJSON(`data/timeline/age/${key}.json`);
     }));
@@ -77,6 +77,23 @@ export function tlRec(se, m, b) {
   const born = se.B[m] - se.B[b], died = se.D[m] - se.D[b];
   const br = m > b ? (born * 1000 * 12) / pb / (m - b) : 0; // births per 1,000 a year
   return [pb, pm, pm - pb - soc - adj, soc, adj, (pm - pb - adj) / pb, soc / pb, born, br, died, m > b ? (born * 12) / (m - b) : 0];
+}
+
+// the general fertility rate of a playback record: births between the frames ÷ women aged 15–49 (the
+// average of both years; the later one across a boundary change) ÷ years. Needs the yearly data.
+export function withGf(rec, code, m, b) {
+  if (!rec) return rec;
+  const ks = store.TLMETA.ageMonths, ser = ageSeriesOf(code);
+  const i = ks.indexOf(m), j = ks.indexOf(b);
+  const a1 = ser?.[i], a0 = ser?.[j];
+  let gf = null;
+  if (i >= 0 && j >= 0 && a1 && a0 && m > b) {
+    const wf = a1[6] === a0[6] ? (a1[4] + a0[4]) / 2 : a1[4];
+    if (wf >= GF_MIN_WOMEN) gf = (rec[7] * 1000) / wf / ((m - b) / 12);
+  }
+  const r = rec.slice();
+  r[11] = gf;
+  return r;
 }
 
 export function frameLabel([m, q]) {

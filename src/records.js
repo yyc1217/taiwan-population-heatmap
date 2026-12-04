@@ -1,7 +1,7 @@
 // Records and names of the areas on screen (period, playback or age structure).
 import { ageRec, yearlyKind } from './constants.js';
-import { ccOf, dataOf, state, store, tl, townOf } from './state.js';
-import { ageSeriesOf, curFrame, seriesOf, tlBase, tlRec } from './timeline.js';
+import { ccOf, dataOf, metric, state, store, tl, townOf } from './state.js';
+import { ageSeriesOf, curFrame, seriesOf, tlBase, tlRec, withGf } from './timeline.js';
 
 export const recOf = (code) => {
   if (yearlyKind(state.kind)) {
@@ -22,7 +22,8 @@ export const recOf = (code) => {
     const se = seriesOf(code);
     if (!se) return null;
     const [m, q] = curFrame();
-    return tlRec(se, m, tlBase(se, q));
+    const rec = tlRec(se, m, tlBase(se, q));
+    return metric() === 'gf' ? withGf(rec, code, m, tlBase(se, q)) : rec;
   }
   if (!state.county) return store.TOWNS[code]?.v[state.period] ?? null;
   return dataOf(code)?.v[state.period] ?? null;

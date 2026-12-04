@@ -3,10 +3,10 @@ import { geoArea, geoCentroid } from 'd3-geo';
 
 export const F = { ps: 0, pe: 1, nat: 2, soc: 3, adj: 4, g: 5, s: 6 };
 
-export const METRIC = { b: '出生數', br: '出生率',  n: '人口增加數', g: '人口增長率', c: '社會增加數', s: '社會增加率', z: '自然增加數', x: '自然增加率', o: '65歲以上人口比例', y: '0–14歲人口比例', w: '15–64歲人口比例', d: '扶養比', hn: '戶數增加數', hg: '戶數增加率', hp: '平均每戶人數' };
+export const METRIC = { b: '出生數', br: '出生率',  n: '人口增加數', g: '人口增長率', c: '社會增加數', s: '社會增加率', z: '自然增加數', x: '自然增加率', o: '65歲以上人口比例', y: '0–14歲人口比例', w: '15–64歲人口比例', d: '扶養比', hn: '戶數增加數', hg: '戶數增加率', hp: '平均每戶人數', gf: '一般生育率' };
 
 // kind × unit -> metric; for the age structure (a) the "unit" picks the age group
-export const METRIC_OF = { p: { n: 'n', r: 'g' }, s: { n: 'c', r: 's' }, z: { n: 'z', r: 'x' }, b: { n: 'b', r: 'br' }, a: { n: 'o', r: 'y', w: 'w', d: 'd' }, h: { n: 'hn', r: 'hg', p: 'hp' } };
+export const METRIC_OF = { p: { n: 'n', r: 'g' }, s: { n: 'c', r: 's' }, z: { n: 'z', r: 'x' }, b: { n: 'b', r: 'br', f: 'gf' }, a: { n: 'o', r: 'y', w: 'w', d: 'd' }, h: { n: 'hn', r: 'hg', p: 'hp' } };
 
 export const isCount = (m) => m === 'n' || m === 'c' || m === 'z' || m === 'hn';
 
@@ -42,7 +42,9 @@ export const ageShare = (a, m) => {
 };
 
 // births: count and crude birth rate (‰ a year); never negative, so coloured around a typical value
-export const isBirth = (m) => m === 'b' || m === 'br';
+export const isBirth = (m) => m === 'b' || m === 'br' || m === 'gf';
+// general fertility rate: births per 1,000 women aged 15–49 a year; left out under this many women
+export const GF_MIN_WOMEN = 100;
 
 // value of metric m for a packed record [ps, pe, nat, soc, adj, g, s, births, birth rate, deaths]
 // (age records: see ageRec)
@@ -56,6 +58,7 @@ export const val = (rec, m) => {
     case 'x': return rec[2] / rec[0];
     case 'b': return rec[10] ?? rec[7]; // playback records: births a year
     case 'br': return rec[8];
+    case 'gf': return rec[11] ?? null;
     case 'o': return rec[11];
     case 'y': return rec[12];
     case 'w': return rec[19];
@@ -72,7 +75,9 @@ export const val = (rec, m) => {
 // in share points; [13] [14] counts; [15] [16] shares now; [17] [18] shares at the base;
 // 15–64: [19] share (or change), [20] count, [21] share now, [22] share at the base;
 // dependency ratio: [23] ratio (or change), [24] now, [25] at the base;
-// households (a[3]; a[4] in playback counts boundary changes so far): [33] change in households,
+// yearly arrays: [population, 65+, 0–14, households, women 15–49, median age (, boundary changes so far,
+// playback only)]
+// households (a[3]; a[6] counts boundary changes so far): [33] change in households,
 // [34] its rate, [35] people per household (or its change), [36] households now, [37] at the base,
 // [38] people per household now, [39] at the base. Changes are null where the households are
 // unknown or the boundary changed in between (the land moved, and its households with it).
@@ -84,7 +89,7 @@ export function ageRec(a, a0) {
   if (!a0 || !(a0[0] > 0)) return null; // no base: change unknown
   const o0 = a0[1] / a0[0], y0 = a0[2] / a0[0], w0 = ageShare(a0, 'w'), d0 = ageShare(a0, 'd');
   const hh0 = a0[3] ?? null, hp0 = ageShare(a0, 'hp');
-  const hok = hh > 0 && hh0 > 0 && (a[4] == null || a0[4] == null || a[4] === a0[4]);
+  const hok = hh > 0 && hh0 > 0 && (a[6] == null || a0[6] == null || a[6] === a0[6]);
   return [a0[0], a[0], 0, 0, 0, 0, 0, 0, 0, 0, 0, o - o0, y - y0, a[1], a[2], o, y, o0, y0, w - w0, nw, w, w0, d == null || d0 == null ? null : d - d0, d, d0,
     0, 0, 0, 0, 0, 0, 0, hok ? hh - hh0 : null, hok ? (hh - hh0) / hh0 : null, hok ? hp - hp0 : null, hh, hok ? hh0 : null, hp, hok ? hp0 : null];
 }

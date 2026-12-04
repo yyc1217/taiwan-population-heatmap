@@ -2,7 +2,7 @@
 import { interpolateLab, piecewise } from 'd3-interpolate';
 import { RAMPS, ageRec, fadeOf, hasLevel, isAge, isBirth, isRate, isYearly, val } from './constants.js';
 import { ageChange, base, cache, metric, niceCeil, pct, period, scaleCache, shownTowns, shownVillages, state, store, tl, tlCache } from './state.js';
-import { ageSeriesOf, seriesOf, tlBase, tlFrames, tlRec } from './timeline.js';
+import { ageSeriesOf, seriesOf, tlBase, tlFrames, tlRec, withGf } from './timeline.js';
 
 // p5 / p95 of a set of records (population ≥ 200); births also get a centre: the median count,
 // or the overall birth rate of the set (rates weighted by population)
@@ -11,7 +11,7 @@ function localScale(recs, m) {
   const vals = ok.map((r) => val(r, m)).filter((v) => v != null && !Number.isNaN(v)).sort((a, b) => a - b);
   const sc = { lo: pct(vals, 0.05), hi: pct(vals, 0.95) };
   if (m === 'b') sc.c = pct(vals, 0.5);
-  if (m === 'br') {
+  if (m === 'br' || m === 'gf') {
     const w = ok.reduce((t, r) => t + r[0], 0);
     sc.c = w ? ok.reduce((t, r) => t + val(r, m) * r[0], 0) / w : 0;
   }
@@ -99,7 +99,7 @@ export function colorFn() {
     // the rate is symmetric around the average (it stays far from 0); counts are skewed (a few
     // towns have most births) and cannot go below 0, so their two sides keep their own limits
     center = sc.c ?? (lo + hi) / 2;
-    if (m === 'br') {
+    if (m === 'br' || m === 'gf') {
       const r = Math.max(Math.ceil(Math.max(center - lo, hi - center)), 1);
       lo = Math.max(center - r, 0);
       hi = center + r;
@@ -148,15 +148,21 @@ export function colorFn() {
 // fixed scale for the whole animation: national ones are precomputed, county / town ones here
 export function tlScale() {
   const m = metric();
+  if (m === 'gf' && (!state.county || base() === 'national')) return store.TLMETA.gfScales[state.county ? 'village' : 'town'][tl.mode];
   if (!state.county) return store.TLMETA.scales.town[tl.mode][tl.step][m];
   if (base() === 'national') return store.TLMETA.scales.village[tl.mode][tl.step][m];
   const key = [state.county, base(), base() === 'county' ? '' : [...shownTowns()].sort().join(','), tl.mode, tl.step, m].join('|');
   if (scaleCache[key]) return scaleCache[key];
   const sers = base() === 'county'
-    ? Object.values(tlCache[state.county])
-    : shownVillages().map(([c]) => seriesOf(c)).filter(Boolean);
+    ? Object.entries(tlCache[state.county])
+    : shownVillages().map(([c]) => [c, seriesOf(c)]).filter(([, se]) => se);
   const frames = tl.mode === 'cum' ? [tlFrames().at(-1)] : tlFrames();
   const recs = [];
-  for (const [fm, q] of frames) for (const se of sers) recs.push(tlRec(se, fm, tlBase(se, q)));
+  for (const [fm, q] of frames) {
+    for (const [c, se] of sers) {
+      const r = tlRec(se, fm, tlBase(se, q));
+      recs.push(m === 'gf' ? withGf(r, c, fm, tlBase(se, q)) : r);
+    }
+  }
   return (scaleCache[key] = localScale(recs, m));
 }

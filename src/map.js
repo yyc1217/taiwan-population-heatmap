@@ -344,7 +344,7 @@ function legendTicks(color) {
   const t = (a, b, c) => `<div class="ticks"><span>${a}</span><span>${b}</span><span>${c}</span></div>`;
   if (hasLevel(m) && !ageChange()) return t(`較低 ≤${fmtLimit(color.lo)}`, `全國 ${isAge(m) ? fmtShare(color.center) : fmtVal(color.center, m)}`, `≥${fmtLimit(color.hi)} 較高`);
   if (m === 'b') return t(`較少 ≤${fmtLimit(color.lo)}`, `中位數 ${fmtLimit(color.center)}`, `≥${fmtLimit(color.hi)} 較多`);
-  if (m === 'br') return t(`較低 ≤${fmtLimit(color.lo)}`, `平均 ${fmtLimit(color.center)}`, `≥${fmtLimit(color.hi)} 較高`);
+  if (m === 'br' || m === 'gf') return t(`較低 ≤${fmtLimit(color.lo)}`, `平均 ${fmtLimit(color.center)}`, `≥${fmtLimit(color.hi)} 較高`);
   return t(`減少 ≤${fmtLimit(color.lo)}`, '0', `≥${fmtLimit(color.hi)} 增加`);
 }
 
