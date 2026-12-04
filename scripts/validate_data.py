@@ -26,6 +26,10 @@ Births and deaths (ODRP012 / ODRP060), for every month that has them:
      off by thousands every month)
   9. at most 4 months without births / deaths data (the API lacks 111/03)
 
+Age structure and households (ODRP014): the latest month's ages add up to the population; every
+month's households total 7–13 million, each village has between 1 and its population, and the total
+moves at most 6 % between two files (observed 8.65–9.94 million, at most +3.7 %).
+
 Exit status 1 with a list of problems if any check fails.
 """
 import os, sys
@@ -138,6 +142,27 @@ def main():
                 off += 1
         if off > 20:
             bad(ym, f"ODRP014: {off} villages whose ages do not add up to the population")
+
+    # households (ODRP014 household_no), every month we have: 8.6–9.9 million in 107–115, never 0
+    # or above the population, at most +3.7 % between two files
+    prev_hh = None
+    for ym in age_months:
+        rows = load("ODRP014", ym)
+        try:
+            hh = {r["district_code"]: int(r["household_no"]) for r in rows}
+        except (KeyError, ValueError):
+            bad(ym, "ODRP014 household_no missing or not a number")
+            prev_hh = None
+            continue
+        total = sum(hh.values())
+        if not 7_000_000 <= total <= 13_000_000:
+            bad(ym, f"{total:,} households nationally is implausible")
+        odd = sum(1 for r in rows if not 0 < int(r["household_no"]) <= max(int(r["people_total"]), 1))
+        if odd > 20:
+            bad(ym, f"ODRP014: {odd} villages with no households or more households than people")
+        if prev_hh and abs(total - prev_hh) > 0.06 * prev_hh:
+            bad(ym, f"households changed {total - prev_hh:+,} since the previous file")
+        prev_hh = total
 
     if problems:
         print(f"Data check FAILED ({len(problems)} problems):")

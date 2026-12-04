@@ -151,6 +151,23 @@ try {
   check('15–64 is only offered for the age structure', (await page.isHidden('#seg-unit button[data-v="w"]')) && (await text(page, '#legend .ends')).startsWith('人口增加數'));
   await page.click('#seg-unit button[data-v="n"]');
 
+  // --- households
+  const periods = () => page.$$eval('#sel-period option', (os) => os.map((o) => o.value));
+  await page.click('#seg-kind button[data-v="h"]');
+  check('households open on the 5-year change in households', (await text(page, '#legend .ends')).startsWith('戶數增加數・近 5 年') && !(await periods()).includes('L'));
+  await page.click('#seg-unit button[data-v="r"]');
+  check('household growth rate', (await text(page, '#legend .ends')).startsWith('戶數增加率'));
+  await page.click('#seg-unit button[data-v="p"]');
+  await page.selectOption('#sel-period', 'L');
+  check('people per household has a latest level centred on the national average', (await text(page, '#legend .ends')).startsWith('平均每戶人數・') && (await text(page, '#legend .ticks')).includes('全國 2.'));
+  await page.selectOption('#sel-period', { label: '近 5 年變化' });
+  await tapBiggest(page);
+  await settle(page, 800);
+  check('household card shows the change in households and people per household', (await page.locator('#sheet-body .kpi').count()) === 3 && (await text(page, '#sheet-body')).includes('戶數'));
+  await page.click('#sheet-close');
+  await page.click('#seg-kind button[data-v="p"]');
+  check('每戶人數 is only offered for households', (await page.isHidden('#seg-unit button[data-v="p"]')) && (await text(page, '#legend .ends')).startsWith('人口增加數'));
+
   // --- name labels toggle
   const before = await page.locator('#map text.label:not([display="none"])').count();
   await page.click('#btn-labels');

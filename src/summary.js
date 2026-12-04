@@ -20,7 +20,8 @@ function sumRecs(recs) {
   return s;
 }
 
-// one place: { name, full, rec5, rec1, age: [population, 65+, 0–14], children: [{ code, name, rec5 }] }
+// one place: { name, full, rec5, rec1, age: [population, 65+, 0–14, households], age5: the same 5 years
+// earlier (for the change in households), children: [{ code, name, rec5 }] }
 function placeData(meta, towns, villages, code) {
   const p5 = Math.max(0, meta.periods.findIndex((p) => p.id === '5y'));
   const p1 = Math.max(0, meta.periods.findIndex((p) => p.id === '1y'));
@@ -29,6 +30,7 @@ function placeData(meta, towns, villages, code) {
     return {
       name: '台灣', full: '台灣',
       rec5: sumRecs(cs.map(([, c]) => c.v[p5])), rec1: sumRecs(cs.map(([, c]) => c.v[p1])), age: meta.age.nat,
+      age5: cs.every(([, c]) => c.ah?.[p5]?.[3]) ? [0, 1, 2, 3].map((j) => cs.reduce((t, [, c]) => t + c.ah[p5][j], 0)) : null,
       unit: '縣市', children: cs.map(([cc, c]) => ({ code: cc, name: c.name, rec5: c.v[p5] })),
     };
   }
@@ -36,14 +38,14 @@ function placeData(meta, towns, villages, code) {
   if (code.length === 5) {
     const c = meta.counties[cc];
     return {
-      name: c.name, full: c.name, rec5: c.v[p5], rec1: c.v[p1], age: c.a,
+      name: c.name, full: c.name, rec5: c.v[p5], rec1: c.v[p1], age: c.a, age5: c.ah?.[p5],
       unit: '鄉鎮市區',
       children: Object.keys(towns).filter((t) => t.startsWith(cc)).map((t) => ({ code: t, name: townShort(towns, t), rec5: towns[t].v[p5] })),
     };
   }
   const t = towns[code];
   return {
-    name: townShort(towns, code), full: t.n, county: meta.counties[cc].name, rec5: t.v[p5], rec1: t.v[p1], age: t.a,
+    name: townShort(towns, code), full: t.n, county: meta.counties[cc].name, rec5: t.v[p5], rec1: t.v[p1], age: t.a, age5: t.ah?.[p5],
     unit: '里',
     children: Object.entries(villages ?? {}).filter(([, v]) => v.t === code && v.v?.[p5]).map(([vc, v]) => ({ code: vc, name: v.n, rec5: v.v[p5] })),
   };
@@ -81,9 +83,16 @@ export function placeText(meta, towns, villages, code, href) {
   };
   const links = (list) => `<ul class="links">${list.map((c) => `<li><a href="${esc(href(c.code))}">${esc(c.name)}</a></li>`).join('')}</ul>`;
 
+  // households: how many, how they changed over the 5 years, people per household
+  const households = () => {
+    const hh = d.age?.[3], hh0 = d.age5?.[3], natHh = meta.age.nat[3];
+    if (!hh) return '';
+    const dh = hh0 ? hh - hh0 : null;
+    return `戶數 ${int(hh)} 戶${dh == null ? '' : `，${p5.label}${dh >= 0 ? `增加 ${int(dh)} 戶` : `減少 ${int(-dh)} 戶`}（${dh > 0 ? '+' : dh < 0 ? '−' : ''}${pct(Math.abs(dh) / hh0)}）`}，平均每戶 ${(pop / hh).toFixed(2)} 人${level ? `（全國 ${(natPop / natHh).toFixed(2)} 人）` : ''}。`;
+  };
   let html = `<h1>${esc(h1)}</h1>
 <p>${esc(lead)}，其中社會增加（遷入 − 遷出）${signed(r[3])} 人、自然增加（出生 − 死亡）${signed(r[2])} 人；近 1 年${change(n1)}。</p>
-<p>${esc(p5.label)}共出生 ${int(r[7])} 人，出生率每年 ${rate.toFixed(1)}‰；死亡 ${int(r[9])} 人。65 歲以上人口占 ${pct(old / pop)}，15–64 歲占 ${pct((pop - old - young) / pop)}，0–14 歲占 ${pct(young / pop)}${level ? `（全國分別是 ${pct(natOld / natPop)}、${pct((natPop - natOld - natYoung) / natPop)}、${pct(natYoung / natPop)}）` : ''}。扶養比 ${pct((old + young) / (pop - old - young))}（每 100 個 15–64 歲的人扶養 ${Math.round((old + young) / (pop - old - young) * 100)} 人${level ? `，全國 ${pct((natOld + natYoung) / (natPop - natOld - natYoung))}` : ''}）。</p>`;
+<p>${esc(p5.label)}共出生 ${int(r[7])} 人，出生率每年 ${rate.toFixed(1)}‰；死亡 ${int(r[9])} 人。65 歲以上人口占 ${pct(old / pop)}，15–64 歲占 ${pct((pop - old - young) / pop)}，0–14 歲占 ${pct(young / pop)}${level ? `（全國分別是 ${pct(natOld / natPop)}、${pct((natPop - natOld - natYoung) / natPop)}、${pct(natYoung / natPop)}）` : ''}。扶養比 ${pct((old + young) / (pop - old - young))}（每 100 個 15–64 歲的人扶養 ${Math.round((old + young) / (pop - old - young) * 100)} 人${level ? `，全國 ${pct((natOld + natYoung) / (natPop - natOld - natYoung))}` : ''}）。${households()}</p>`;
   if (k > 0) {
     // where every place shrank (or grew), the top of the list "shrank least" (or "grew least")
     // a "grew most" list holds only places that grew, a "shrank most" list only places that shrank
