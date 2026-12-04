@@ -106,9 +106,17 @@ export function ageRec(a, a0) {
 export const INSETS = { '09007': '連江縣', '09020': '金門縣', '10016': '澎湖縣' };
 // top to bottom on the national map, with each box's height relative to the others
 // (an explicit list: object keys like '10016' would otherwise come first)
-export const INSET_BOXES = [['09007', 1], ['09020', 1], ['10016', 1.5]];
+export const INSET_BOXES = [['09007', 1], ['09020', 1.3], ['10016', 1.5]];
+// cells inside a national inset box where they differ from the county map: 金門縣 with 烏坵 in a cell
+// of its own (烏坵 lies far off, near the main island)
+export const INSET_PANELS = {
+  '09020': [
+    { name: '金門', towns: ['09020010', '09020020', '09020030', '09020040', '09020050'], wide: true },
+    { name: '烏坵', towns: ['09020060'] },
+  ],
+};
 
-export const IN_MAIN = new Set(['09020060']);
+export const IN_MAIN = new Set(); // towns of the inset counties drawn in place on the main map (none)
 
  // 烏坵鄉 sits far from Kinmen; draw it in place on the main map
 export const inInset = (code) => !IN_MAIN.has(code) && INSETS[code.slice(0, 5)];
