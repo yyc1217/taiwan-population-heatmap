@@ -1,7 +1,7 @@
 // Controls, navigation and start-up.
 import { zoomIdentity } from 'd3-zoom';
 import { layerInfo, openCompare } from './compare.js';
-import { METRIC } from './constants.js';
+import { METRIC, hasLevel, yearlyKind } from './constants.js';
 import { draw, drawHighlight, placeLabels, svg, zoomer } from './map.js';
 import { placeSheet, recolor, tlClose, tlOpen, tlPlay, tlStop, updateFrameUI } from './playback.js';
 import { townNameOf } from './records.js';
@@ -17,19 +17,21 @@ export function syncControls() {
   for (const [id, key] of [['seg-kind', 'kind'], ['seg-unit', 'unit'], ['seg-base', 'base']]) {
     for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.v === state[key]));
   }
-  const ageMode = state.kind === 'a';
-  // 年齡結構: "最新" shows the latest shares; a period shows how much they changed
-  $('sel-period').innerHTML = (ageMode ? [`<option value="L">最新（${esc(store.META.age.label)}）</option>`] : [])
+  const ageMode = yearlyKind(state.kind); // 年齡結構 and 戶數 come from the yearly data
+  const houseMode = state.kind === 'h';
+  // "最新" shows the latest level (shares, people per household); a period shows how much it changed
+  $('sel-period').innerHTML = (ageMode && hasLevel(metric()) ? [`<option value="L">最新（${esc(store.META.age.label)}）</option>`] : [])
     .concat(store.META.periods.map((p, i) => `<option value="${i}">${esc(p.label)}${ageMode ? '變化' : ''}</option>`)).join('');
   $('sel-period').value = ageMode && state.ageLatest ? 'L' : String(state.period);
   $('wrap-period').hidden = tl.on;
   $('btn-play').hidden = tl.on || (ageMode && state.ageLatest);
   // the age structure is only known once a year: no monthly playback
   $('seg-tlstep').hidden = ageMode;
-  $('seg-unit').querySelector('[data-v="n"]').textContent = ageMode ? '65歲以上' : '人數';
-  $('seg-unit').querySelector('[data-v="r"]').textContent = ageMode ? '0–14歲' : '比率';
-  $('seg-unit').querySelector('[data-v="w"]').hidden = !ageMode; // 15–64歲 and 扶養比: age structure only
-  $('seg-unit').querySelector('[data-v="d"]').hidden = !ageMode;
+  $('seg-unit').querySelector('[data-v="n"]').textContent = houseMode ? '增加數' : ageMode ? '65歲以上' : '人數';
+  $('seg-unit').querySelector('[data-v="r"]').textContent = houseMode ? '增加率' : ageMode ? '0–14歲' : '比率';
+  $('seg-unit').querySelector('[data-v="w"]').hidden = state.kind !== 'a'; // 15–64歲 and 扶養比: age structure only
+  $('seg-unit').querySelector('[data-v="d"]').hidden = state.kind !== 'a';
+  $('seg-unit').querySelector('[data-v="p"]').hidden = !houseMode; // 每戶人數: households only
   $('timeline').hidden = !tl.on;
   $('frame-label').hidden = !tl.on;
   for (const [id, key] of [['seg-tlmode', 'mode'], ['seg-tlstep', 'step'], ['seg-tlspeed', 'speed']]) {
@@ -83,7 +85,7 @@ export async function go() {
   }
   $('loading').hidden = true;
   // the URL says whether playback is open (and at which frame); it opens paused
-  if (state.kind === 'a' && store.pendingTl) store.pendingTl.step = 'year'; // the age structure plays by year
+  if (yearlyKind(state.kind) && store.pendingTl) store.pendingTl.step = 'year'; // yearly themes play by year
   if (store.pendingTl) {
     // navigating while playing keeps playing; a shared link opens paused at its frame
     const same = tl.playing && store.pendingTl.mode === tl.mode && store.pendingTl.step === tl.step;
@@ -152,15 +154,17 @@ export async function init() {
     $(id).addEventListener('click', (e) => {
       const v = e.target.closest('button')?.dataset.v;
       if (!v || v === state[key]) return;
-      if (key === 'kind' && v === 'a') {
-        // 年齡結構 opens on the change over the last 5 years
+      if (key === 'kind' && yearlyKind(v)) {
+        // 年齡結構 and 戶數 open on the change over the last 5 years
         state.ageLatest = false;
         state.period = Math.max(0, store.META.periods.findIndex((p) => p.id === '5y'));
       }
       state[key] = v;
       if ((state.unit === 'w' || state.unit === 'd') && state.kind !== 'a') state.unit = 'n'; // ages only
-      // the age structure is a single month: leave playback
-      if (state.kind === 'a' && tl.on) {
+      if (state.unit === 'p' && state.kind !== 'h') state.unit = 'n'; // households only
+      if (!hasLevel(metric())) state.ageLatest = false; // household changes have no "latest"
+      // yearly themes play by year only, and need their yearly data
+      if (yearlyKind(state.kind) && tl.on) {
         // the age structure plays by year only, and needs its yearly data
         tlStop();
         tl.step = 'year';

@@ -1,12 +1,12 @@
 // Records and names of the areas on screen (period, playback or age structure).
-import { ageRec } from './constants.js';
+import { ageRec, yearlyKind } from './constants.js';
 import { ccOf, dataOf, state, store, tl, townOf } from './state.js';
 import { ageSeriesOf, curFrame, seriesOf, tlBase, tlRec } from './timeline.js';
 
 export const recOf = (code) => {
-  if (state.kind === 'a') {
+  if (yearlyKind(state.kind)) {
     if (tl.on) {
-      // playback: shares at the frame against the first available year (累計) or the year before (當期)
+      // playback (age structure, households): shares / households at the frame against the first available year (累計) or the year before (當期)
       const ser = ageSeriesOf(code);
       if (!ser) return null;
       const ks = store.TLMETA.ageMonths, [m, q] = curFrame();

@@ -1,7 +1,7 @@
 // Playing the year / month animation.
 import { rerender, syncControls } from './app.js';
 import { buildCompareButtons, openCompare } from './compare.js';
-import { val } from './constants.js';
+import { val, yearlyKind } from './constants.js';
 import { draw, drawLegend, gAreas } from './map.js';
 import { recOf } from './records.js';
 import { colorFn } from './scale.js';
@@ -136,7 +136,7 @@ export async function tlOpen() {
   $('loading').hidden = true;
   tl.on = true;
   tl.frame = 0;
-  if (state.kind === 'a') tl.step = 'year'; // the age structure is known once a year
+  if (yearlyKind(state.kind)) tl.step = 'year'; // the age structure and households are known once a year
   syncControls();
   draw();
   tlPlay();

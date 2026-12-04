@@ -1,5 +1,5 @@
 // The bottom sheet: village / town cards with trend charts, ranking list and the about text.
-import { F, RAMPS, isAge, val } from './constants.js';
+import { F, RAMPS, isAge, isHouse, isYearly, val } from './constants.js';
 import { drawHighlight, tooltip } from './map.js';
 import { fullName, recOf, townNameOf } from './records.js';
 import { colorFn } from './scale.js';
@@ -80,15 +80,36 @@ export function selectArea(code, keepScroll = false) {
     const se = seriesOf(code), [m, q] = curFrame(), b = se ? tlBase(se, q) : q;
     sub = `${rocLabel(store.TLMETA.months[Math.max(b, 0)])} → ${rocLabel(store.TLMETA.months[m])}（${tl.mode === 'cum' ? '累計' : '當期'}）`;
   }
-  if (isAge(metric()) && !ageChange()) sub = `資料時間：${esc(store.META.age.label)}（戶籍人口）`;
-  if (isAge(metric()) && ageChange() && !tl.on) sub = `${rocLabel(p.start)} → ${esc(store.META.age.label)}（${esc(p.label)}）`;
-  if (isAge(metric()) && tl.on) {
+  if (isYearly(metric()) && !ageChange()) sub = `資料時間：${esc(store.META.age.label)}（戶籍人口）`;
+  if (isYearly(metric()) && ageChange() && !tl.on) sub = `${rocLabel(p.start)} → ${esc(store.META.age.label)}（${esc(p.label)}）`;
+  if (isYearly(metric()) && tl.on) {
     const [m] = curFrame();
     sub = `${tl.mode === 'cum' ? '自 107年1月' : '比前一年'} → ${rocLabel(store.TLMETA.months[m])}`;
   }
   let html = `<h2>${esc(name)}</h2><div class="sub">${sub}</div>${trendHtml(code)}`;
 
-  if (isAge(metric())) {
+  if (isHouse(metric())) {
+    // households: how many, how they changed, and people per household
+    const cur = metric();
+    if (!rec) html += `<p class="note">${ageChange() ? '這段期間的起點沒有這個里的資料（可能是新設的里）。' : '無資料。'}</p>`;
+    else {
+      const kpi = (m, title) => `<div class="kpi${cur === m ? ' on' : ''}"><div class="k">${title}</div><div class="v"><i style="background:${cur === m ? color(val(rec, m), rec[0]) : 'transparent'}"></i>${fmtVal(val(rec, m), m)}</div></div>`;
+      const nat = store.META.age.nat;
+      const rows = ageChange()
+        ? [
+          ['戶數', rec[37] == null ? fmtInt(rec[36]) : `${fmtInt(rec[37])} → ${fmtInt(rec[36])}`],
+          ['平均每戶人數', rec[39] == null ? fmtVal(rec[38], 'hp').replace('+', '') : `${rec[39].toFixed(2)} → ${rec[38].toFixed(2)} 人`],
+          ['總人口', `${fmtInt(rec[0])} → ${fmtInt(rec[1])}`],
+        ]
+        : [['戶數', fmtInt(rec[36])], ['總人口', fmtInt(rec[1])], ['全國平均每戶人數', `${(nat[0] / nat[3]).toFixed(2)} 人`]];
+      const r = rankOf(code, state.county ? Object.keys(cache[ccOf(code)].data).map((c) => ({ code: c, rec: recOf(c) })) : unitPool());
+      if (r) rows.push([`${metricLabel(cur)} ${state.county ? '縣市內' : '全國'}排名（高→低）`, `${r[0]} / ${r[1]}`]);
+      html += ageChange() ? `<div class="kpis">${kpi('hn', '戶數增加數')}${kpi('hg', '戶數增加率')}${kpi('hp', '每戶人數變化')}</div>` : `<div class="kpis">${kpi('hp', '平均每戶人數')}</div>`;
+      html += `<table class="facts">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`;
+      if (ageChange() && rec[33] == null) html += `<p class="note">這段期間這個里的界線有調整（里的合併或分割），戶數跟著土地增減，無法比較戶數變化。</p>`;
+      if (rec[0] < 200) html += `<p class="note">人口少於 200 人，比率容易受少數人影響，解讀時請留意。</p>`;
+    }
+  } else if (isAge(metric())) {
     if (!rec) html += `<p class="note">${ageChange() ? '這段期間的起點沒有這個里的年齡資料（可能是新設的里）。' : '無資料。'}</p>`;
     else {
       const cur = metric();

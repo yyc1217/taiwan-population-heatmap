@@ -30,17 +30,19 @@
 
       <div class="controls" role="toolbar" aria-label="篩選">
         <div class="seg" id="seg-kind" role="radiogroup" aria-label="指標">
-          <button data-v="p" role="radio">人口增加</button>
-          <button data-v="s" role="radio">社會增加</button>
-          <button data-v="z" role="radio">自然增加</button>
+          <button data-v="p" role="radio" aria-label="人口增加">人口</button>
+          <button data-v="s" role="radio" aria-label="社會增加（遷入−遷出）">社會</button>
+          <button data-v="z" role="radio" aria-label="自然增加（出生−死亡）">自然</button>
           <button data-v="b" role="radio">出生</button>
-          <button data-v="a" role="radio">年齡結構</button>
+          <button data-v="a" role="radio" aria-label="年齡結構">年齡</button>
+          <button data-v="h" role="radio">戶數</button>
         </div>
         <div class="seg" id="seg-unit" role="radiogroup" aria-label="單位">
           <button data-v="n" role="radio">人數</button>
           <button data-v="w" role="radio" hidden>15–64歲</button>
           <button data-v="r" role="radio">比率</button>
           <button data-v="d" role="radio" hidden>扶養比</button>
+          <button data-v="p" role="radio" hidden>每戶人數</button>
         </div>
         <label class="select" id="wrap-period">
           <span class="sr">期間</span>

@@ -4,7 +4,7 @@ import { select } from 'd3-selection';
 import { zoom as d3zoom } from 'd3-zoom';
 import { feature, merge, mesh } from 'topojson-client';
 import { buildCompareButtons, placeCompareButtons } from './compare.js';
-import { COUNTY_INSETS, INSETS, INSET_BOXES, MAIN_EXTENT, METRIC, PANEL_COUNTIES, RING, TOOLS, fitShape, inInset, isAge, mainPart, val } from './constants.js';
+import { COUNTY_INSETS, INSETS, INSET_BOXES, MAIN_EXTENT, METRIC, PANEL_COUNTIES, RING, TOOLS, fitShape, hasLevel, inInset, isAge, mainPart, val } from './constants.js';
 import { fullName, recOf, townNameOf } from './records.js';
 import { colorFn } from './scale.js';
 import { selectArea } from './sheet.js';
@@ -329,7 +329,7 @@ export function drawLegend(color) {
   const baseTxt = !state.county ? '全國鄉鎮市區' : base() === 'national' ? '全國各里' : base() === 'compare' ? '比較範圍各里' : base() === 'town' ? `${townNameOf(state.town).slice(3)}各里` : `${store.META.counties[state.county].name}各里`;
   $('legend').innerHTML = `
     <div class="scale">
-      <div class="ends">${esc(metricLabel())}・${isAge(metric()) && !ageChange() ? esc(store.META.age.label) : tl.on ? (tl.mode === 'cum' ? '累計' : tl.step === 'year' ? '每年' : '每月') : esc(period().label)}・跟${esc(baseTxt)}比</div>
+      <div class="ends">${esc(metricLabel())}・${hasLevel(metric()) && !ageChange() ? esc(store.META.age.label) : tl.on ? (tl.mode === 'cum' ? '累計' : tl.step === 'year' ? '每年' : '每月') : esc(period().label)}・跟${esc(baseTxt)}比</div>
       <div class="ramp" style="background:linear-gradient(90deg, ${stops.join(',')})"></div>
       ${legendTicks(color)}
       ${color.fadable ? `<label class="fade-note"><input type="checkbox" id="fade-toggle"${color.fades ? ' checked' : ''}>淡化人口未滿 1,000 的里（比率易受少數人影響）</label>` : ''}
@@ -342,7 +342,7 @@ export function drawLegend(color) {
 function legendTicks(color) {
   const m = metric();
   const t = (a, b, c) => `<div class="ticks"><span>${a}</span><span>${b}</span><span>${c}</span></div>`;
-  if (isAge(m) && !ageChange()) return t(`較低 ≤${fmtLimit(color.lo)}`, `全國 ${fmtShare(color.center)}`, `≥${fmtLimit(color.hi)} 較高`);
+  if (hasLevel(m) && !ageChange()) return t(`較低 ≤${fmtLimit(color.lo)}`, `全國 ${isAge(m) ? fmtShare(color.center) : fmtVal(color.center, m)}`, `≥${fmtLimit(color.hi)} 較高`);
   if (m === 'b') return t(`較少 ≤${fmtLimit(color.lo)}`, `中位數 ${fmtLimit(color.center)}`, `≥${fmtLimit(color.hi)} 較多`);
   if (m === 'br') return t(`較低 ≤${fmtLimit(color.lo)}`, `平均 ${fmtLimit(color.center)}`, `≥${fmtLimit(color.hi)} 較高`);
   return t(`減少 ≤${fmtLimit(color.lo)}`, '0', `≥${fmtLimit(color.hi)} 增加`);

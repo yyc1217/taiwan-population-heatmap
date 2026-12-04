@@ -205,14 +205,21 @@ def main():
                         old += int(v)
                     elif a <= 14:
                         young += int(v)
-            rows[r["district_code"]] = (int(r["people_total"]), old, young)
+            rows[r["district_code"]] = (int(r["people_total"]), old, young, int(r["household_no"]))
         age_rows[k] = rows
 
     def age_series(codes):
+        """per age year: [population, 65+, 0-14, households, boundary transfers so far]. The last is the
+        running sum of |net transfers| of the unit each month: equal at two years means no boundary
+        change in between, so their household counts can be compared."""
+        moved, run = [0] * len(months), 0
+        for k in range(1, len(months)):
+            run += abs(sum(flow[k].get(c, (0, 0))[1] for c in codes))
+            moved[k] = run
         out = []
         for k in age_ks:
             got = [age_rows[k][c] for c in codes if c in age_rows[k]]
-            out.append([sum(x[j] for x in got) for j in range(3)] if got else None)
+            out.append([sum(x[j] for x in got) for j in range(4)] + [moved[k]] if got else None)
         return out
 
     village_age = {c: age_series([c]) for c in current}
@@ -220,13 +227,15 @@ def main():
 
     def age_scales(series):
         """share-point change limits: 累計 (last vs first available year) and 當期 (year on year)."""
-        def share(a, key):  # o = 65+, y = 0-14, w = 15-64; d = dependency ratio
+        def share(a, key):  # o = 65+, y = 0-14, w = 15-64; d = dependency ratio; hp = people per household
+            if key == "hp":
+                return a[0] / a[3]
             if key == "d":
                 return (a[1] + a[2]) / (a[0] - a[1] - a[2])
             return (a[1] if key == "o" else a[2] if key == "y" else a[0] - a[1] - a[2]) / a[0]
         res = {}
         for mode in ("cum", "step"):
-            vals = {"o": [], "y": [], "w": [], "d": []}
+            vals = {"o": [], "y": [], "w": [], "d": [], "hp": [], "hn": [], "hg": []}
             for ser in series:
                 pts = [(i, a) for i, a in enumerate(ser) if a and a[0] > 0]
                 if len(pts) < 2:
@@ -234,8 +243,12 @@ def main():
                 pairs = [(pts[0][1], pts[-1][1])] if mode == "cum" else [(pts[i - 1][1], pts[i][1]) for i in range(1, len(pts))]
                 for a, b in pairs:
                     if a[0] >= MIN_POP and a[0] - a[1] - a[2] > 0 and b[0] - b[1] - b[2] > 0:
-                        for k in vals:
+                        for k in ("o", "y", "w", "d"):
                             vals[k].append(share(b, k) - share(a, k))
+                        if a[4] == b[4] and a[3] and b[3]:  # households: no boundary change in between
+                            vals["hp"].append(share(b, "hp") - share(a, "hp"))
+                            vals["hn"].append(b[3] - a[3])
+                            vals["hg"].append((b[3] - a[3]) / a[3])
             res[mode] = {k: {"lo": pct(v, 0.05), "hi": pct(v, 0.95)} for k, v in vals.items()}
         return res
 

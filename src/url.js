@@ -3,7 +3,7 @@
 // c lists the towns added for comparison, layers joined by '_', towns in a layer by '.'. Settings
 // equal to the defaults are left out, so a plain place link is just its path.
 // In the single-file preview (not served under the site's path) the same goes after '#/'.
-import { METRIC_OF } from './constants.js';
+import { METRIC_OF, hasLevel, yearlyKind } from './constants.js';
 import { codeOfPath, pathOf } from './places.js';
 import { PATH_MODE, ccOf, period, state, store, tl } from './state.js';
 
@@ -14,7 +14,7 @@ export function settingsQuery(layers = []) {
   if (layers.length) q.set('c', layers.map((l) => l.join('.')).join('_'));
   if (state.kind !== 'p') q.set('k', state.kind);
   if (state.unit !== 'n') q.set('u', state.unit);
-  const p = state.kind === 'a' && state.ageLatest ? 'latest' : period().id;
+  const p = yearlyKind(state.kind) && state.ageLatest ? 'latest' : period().id;
   if (p !== '5y') q.set('p', p);
   if (state.base !== 'national') q.set('b', state.base);
   if (state.fade) q.set('f', '1');
@@ -54,8 +54,9 @@ export function readUrl() {
   const code = codeOfPath(store.META, store.TOWNS, path);
   const q = new URLSearchParams(query);
   state.kind = METRIC_OF[q.get('k')] ? q.get('k') : 'p';
-  state.unit = ['n', 'r'].includes(q.get('u')) || (['w', 'd'].includes(q.get('u')) && state.kind === 'a') ? q.get('u') : 'n';
-  state.ageLatest = q.get('p') === 'latest'; // 年齡結構: the change over the period unless p=latest
+  const u = q.get('u');
+  state.unit = ['n', 'r'].includes(u) || (['w', 'd'].includes(u) && state.kind === 'a') || (u === 'p' && state.kind === 'h') ? u : 'n';
+  state.ageLatest = q.get('p') === 'latest' && hasLevel(METRIC_OF[state.kind][state.unit]); // yearly themes: the change unless p=latest
   const pi = store.META.periods.findIndex((x) => x.id === (q.get('p') ?? '5y'));
   state.period = pi >= 0 ? pi : Math.max(0, store.META.periods.findIndex((x) => x.id === '5y'));
   state.base = ['national', 'county', 'town', 'compare'].includes(q.get('b')) ? q.get('b') : 'national';

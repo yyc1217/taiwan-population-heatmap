@@ -1,5 +1,5 @@
 // Playback data: decoding monthly series, frames, and records for a frame.
-import { isBirth } from './constants.js';
+import { isBirth, yearlyKind } from './constants.js';
 import { ccOf, comparing, getJSON, involvedCounties, metric, rocLabel, state, store, tl, tlCache } from './state.js';
 
 // Encoded series (see scripts/build_timeline.py): i = first month index, p = [P[i], ΔP...],
@@ -35,7 +35,7 @@ export async function ensureTimeline() {
     tlCache[key] = out;
   }));
   // yearly age structure, only for 年齡結構
-  if (state.kind === 'a') {
+  if (yearlyKind(state.kind)) {
     await Promise.all(keys.filter((k) => !tlCache[`age:${k}`]).map(async (key) => {
       tlCache[`age:${key}`] = await getJSON(`data/timeline/age/${key}.json`);
     }));

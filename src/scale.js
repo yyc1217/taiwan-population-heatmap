@@ -1,6 +1,6 @@
 // Colour scales: limits for the current metric / baseline, and the diverging colour function.
 import { interpolateLab, piecewise } from 'd3-interpolate';
-import { RAMPS, ageRec, ageShare, fadeOf, isAge, isBirth, isRate, val } from './constants.js';
+import { RAMPS, ageRec, fadeOf, hasLevel, isAge, isBirth, isRate, isYearly, val } from './constants.js';
 import { ageChange, base, cache, metric, niceCeil, pct, period, scaleCache, shownTowns, shownVillages, state, store, tl, tlCache } from './state.js';
 import { ageSeriesOf, seriesOf, tlBase, tlFrames, tlRec } from './timeline.js';
 
@@ -20,7 +20,7 @@ function localScale(recs, m) {
 
 export function currentScale() {
   const m = metric();
-  if (isAge(m)) return ageScale();
+  if (isYearly(m)) return ageScale();
   if (tl.on) return tlScale();
   const pid = period().id;
   if (!state.county) return store.META.scales.town[pid][m];
@@ -54,8 +54,8 @@ export function ageScale() {
     const pts = (ser ?? []).map((a, i) => [i, a]).filter(([, a]) => a && a[0] > 0);
     const pairs = tl.mode === 'cum' ? (pts.length > 1 ? [[pts[0][1], pts.at(-1)[1]]] : []) : pts.slice(1).map(([, a], i) => [pts[i][1], a]);
     for (const [a0, a1] of pairs) if (a0[0] >= 200) {
-      const v1 = ageShare(a1, m), v0 = ageShare(a0, m);
-      if (v1 != null && v0 != null) vals.push(v1 - v0);
+      const v = val(ageRec(a1, a0), m);
+      if (v != null) vals.push(v);
     }
   }
   vals.sort((a, b) => a - b);
@@ -79,7 +79,7 @@ export function colorFn() {
   const m = metric();
   // births and age structure (shares and their changes) run along one sequential red ramp:
   // its lower half below the centre, upper half above. Population changes keep blue – red.
-  const seqI = isBirth(m) || isAge(m) ? piecewise(interpolateLab, isRate(m) ? r.rateSeq : r.seq) : null;
+  const seqI = isBirth(m) || isAge(m) || m === 'hp' ? piecewise(interpolateLab, isRate(m) ? r.rateSeq : r.seq) : null;
   const io = !seqI && isRate(m); // rates with a sign: indigo (down) – orange (up)
   const coldI = seqI ? (t) => seqI(t / 2) : piecewise(interpolateLab, [...(io ? r.rateCold : r.cold), r.mid]);
   const hotI = seqI ? (t) => seqI(0.5 + t / 2) : piecewise(interpolateLab, [r.mid, ...(io ? r.rateHot : r.hot)]);
@@ -87,7 +87,7 @@ export function colorFn() {
   let { lo, hi } = sc;
   let center = 0;
   let logScale = false;
-  if (isAge(m) && !ageChange()) {
+  if (hasLevel(m) && !ageChange()) {
     // shares diverge from the national share; limits rounded out to whole percent
     // symmetric around it, so equal distances get equally deep colours
     center = store.META.age.avg[m];

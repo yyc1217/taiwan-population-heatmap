@@ -1,7 +1,7 @@
 // Comparison with neighbouring areas: adjacency, the +/− buttons and the comparison table.
 import { geoCentroid } from 'd3-geo';
 import { feature, neighbors } from 'topojson-client';
-import { MAX_VILLAGES, METRIC, TOOLS, ageRec, isAge, mainPart, val } from './constants.js';
+import { MAX_VILLAGES, METRIC, TOOLS, ageRec, isAge, isHouse, isYearly, mainPart, val } from './constants.js';
 import { size } from './map.js';
 import { openSheet } from './sheet.js';
 import { $, ageChange, cache, ccOf, esc, fmtInt, fmtPts, fmtShare, fmtVal, metric, metricLabel, period, rocLabel, shownTowns, state, store, tl, tlCache } from './state.js';
@@ -166,9 +166,16 @@ export function openCompare(keepScroll = false) {
     for (const L of layerInfo()) units.push({ name: L.names, towns: L.towns, rec: aggRec(L.towns) });
   }
   const m = metric();
-  if (isAge(m)) {
-    // age structure: sum [population, 65+, 0–14] of the towns (or the county), now and at the base
-    const sumAge = (as) => (as.length ? [0, 1, 2].map((j) => as.reduce((t, a) => t + a[j], 0)) : null);
+  if (isYearly(m)) {
+    // age structure / households: sum [population, 65+, 0–14, households (, boundary changes)] of the
+    // towns (or the county), now and at the base; households unknown anywhere make the sum unknown
+    const sumAge = (as) => {
+      if (!as.length) return null;
+      const out = [0, 1, 2].map((j) => as.reduce((t, a) => t + a[j], 0));
+      out.push(as.some((a) => a[3] == null) ? null : as.reduce((t, a) => t + a[3], 0));
+      if (as.every((a) => a.length > 4)) out.push(as.reduce((t, a) => t + a[4], 0));
+      return out;
+    };
     const townsOf = (u) => (u.county ? Object.keys(store.TOWNS).filter((t) => t.startsWith(u.county)) : u.towns);
     for (const u of units) {
       if (tl.on) {
@@ -184,14 +191,18 @@ export function openCompare(keepScroll = false) {
     }
   }
   units.sort((a, b) => (val(b.rec, m) ?? -Infinity) - (val(a.rec, m) ?? -Infinity));
-  const cols = isAge(m) && ageChange()
+  const cols = isHouse(m) && ageChange()
+    ? [['戶數', (r) => (r[37] == null ? '—' : `${fmtInt(r[37])} → ${fmtInt(r[36])}`)], ['戶數增加數', (r) => fmtVal(r[33], 'hn'), 'hn'], ['戶數增加率', (r) => fmtVal(r[34], 'hg'), 'hg'], ['每戶人數變化', (r) => fmtVal(r[35], 'hp'), 'hp']]
+    : isHouse(m)
+    ? [['總人口', (r) => fmtInt(r[1])], ['戶數', (r) => fmtInt(r[36])], ['平均每戶人數', (r) => fmtVal(r[35], 'hp'), 'hp']]
+    : isAge(m) && ageChange()
     ? [['65歲以上變化', (r) => fmtPts(r[11]), 'o'], ['15–64歲變化', (r) => fmtPts(r[19]), 'w'], ['0–14歲變化', (r) => fmtPts(r[12]), 'y'], ['扶養比變化', (r) => fmtPts(r[23]), 'd']]
     : isAge(m)
     ? [['總人口', (r) => fmtInt(r[0])], ['65歲以上', (r) => fmtInt(r[13])], ['65歲以上比例', (r) => fmtShare(r[11]), 'o'], ['15–64歲比例', (r) => fmtShare(r[19]), 'w'], ['0–14歲比例', (r) => fmtShare(r[12]), 'y'], ['扶養比', (r) => fmtShare(r[23]), 'd']]
     : state.kind === 'b'
     ? [['期初人口', (r) => fmtInt(r[0])], [metricLabel('b'), (r) => fmtVal(val(r, 'b'), 'b'), 'b'], ['出生率', (r) => fmtVal(r[8], 'br'), 'br'], ['死亡數', (r) => fmtInt(r[9])], ['自然增加數', (r) => fmtVal(val(r, 'z'), 'z'), 'z']]
     : [['期初人口', (r) => fmtInt(r[0])], ['期末人口', (r) => fmtInt(r[1])], ['人口增加數', (r) => fmtVal(val(r, 'n'), 'n'), 'n'], ['人口增長率', (r) => fmtVal(val(r, 'g'), 'g'), 'g'], ['社會增加數', (r) => fmtVal(val(r, 'c'), 'c'), 'c'], ['社會增加率', (r) => fmtVal(val(r, 's'), 's'), 's'], ['自然增加數', (r) => fmtVal(val(r, 'z'), 'z'), 'z'], ['自然增加率', (r) => fmtVal(val(r, 'x'), 'x'), 'x']];
-  const when = isAge(m) && !ageChange() ? `資料時間 ${store.META.age.label}` : tl.on ? frameLabel(curFrame()).join(' ') : `${period().label}（${rocLabel(period().start)} → ${rocLabel(period().end)}）`;
+  const when = isYearly(m) && !ageChange() ? `資料時間 ${store.META.age.label}` : tl.on ? frameLabel(curFrame()).join(' ') : `${period().label}（${rocLabel(period().start)} → ${rocLabel(period().end)}）`;
   openSheet(`<h2>比較表</h2><div class="sub">${esc(when)}・依${metricLabel(m)}排序</div>
     <div class="cmp-table"><table><thead><tr><th>區域</th>${cols.map(([h, , k]) => `<th${k === m ? ' class="on"' : ''}>${h}</th>`).join('')}</tr></thead>
     <tbody>${units.map((u) => `<tr><th>${esc(u.name)}${u.detail ? `<small>${esc(u.detail)}</small>` : ''}</th>${cols.map(([, f, k]) => `<td${k === m ? ' class="on"' : ''}>${u.rec ? f(u.rec) : '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>

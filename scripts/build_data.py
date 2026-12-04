@@ -21,7 +21,8 @@ OUT = os.path.join(ROOT, "public", "data")
 FIRST = "10701"  # first month the coded village datasets exist
 COUNTIES = None  # counties with a village-level map; None = every county in the data
 MIN_POP = 200  # villages smaller than this are left out of the colour-scale percentiles
-AGE_KEYS = ("o", "y", "w", "d")  # 65+, 0-14, 15-64 shares; dependency ratio
+AGE_KEYS = ("o", "y", "w", "d", "hp")  # 65+, 0-14, 15-64 shares; dependency ratio; people per household
+HH_KEYS = ("hn", "hg", "hp")  # household change: count, rate; change in people per household
 # Towns served by two household registration offices are split in the RIS data; merge them
 # back into the official town code used by the boundary maps.
 TOWN_ALIAS = {"64000051": "64000050", "64000052": "64000050", "64000121": "64000120", "64000122": "64000120"}
@@ -258,7 +259,7 @@ def main():
     age_month = max((m for m in age_files if m <= end), default=None)
 
     def age_at(ym):
-        """village code -> [population, 65+, 0-14] for a month (empty if not downloaded)."""
+        """village code -> [population, 65+, 0-14, households] for a month (empty if not downloaded)."""
         out = {}
         if ym not in age_files:
             return out
@@ -272,27 +273,43 @@ def main():
                         old += int(v)
                     elif a <= 14:
                         young += int(v)
-            out[r["district_code"]] = [int(r["people_total"]), old, young]
+            out[r["district_code"]] = [int(r["people_total"]), old, young, int(r["household_no"])]
         return out
 
     age = age_at(age_month) if age_month else {}
     age_start = {p["id"]: age_at(p["start"]) for p in periods}  # empty when that month is missing
+    # a village whose boundary changed in a period gained or lost households with the land: its
+    # household change over that period is unknown (population has transfer counts, households not)
+    # (towns and counties keep theirs: transfers between their villages cancel out)
+    age_start_v = {p["id"]: dict(age_start[p["id"]]) for p in periods}
+    for p in periods:
+        for c, a0 in age_start_v[p["id"]].items():
+            rec = result["village"][p["id"]].get(c)
+            if rec is not None and rec["adj"] != 0:
+                age_start_v[p["id"]][c] = a0[:3] + [None]
 
     def age_of(codes, src=None):
         src = age if src is None else src
         rows = [src[c] for c in codes if c in src]
-        return [sum(x[j] for x in rows) for j in range(3)] if rows else None
+        if not rows:
+            return None
+        # households unknown (None) for any part makes the sum unknown
+        hh = None if any(x[3] is None for x in rows) else sum(x[3] for x in rows)
+        return [sum(x[j] for x in rows) for j in range(3)] + [hh]
 
     # from [pop, 65+, 0-14]: shares o = 65+, y = 0-14, w = 15-64 (the rest), and the dependency
     # ratio d = (0-14 + 65+) / 15-64
+    # and from the households a[3]: hp = people per household
     def share(a, key):
+        if key == "hp":
+            return a[0] / a[3]
         if key == "d":
             return (a[1] + a[2]) / (a[0] - a[1] - a[2])
         return (a[1] if key == "o" else a[2] if key == "y" else a[0] - a[1] - a[2]) / a[0]
 
     def age_scale(recs):
         recs = [a for a in recs if a and a[0] >= MIN_POP]
-        recs = [a for a in recs if a[0] - a[1] - a[2] > 0]
+        recs = [a for a in recs if a[0] - a[1] - a[2] > 0 and a[3]]
         return {k: {"lo": pct([share(a, k) for a in recs], 0.05), "hi": pct([share(a, k) for a in recs], 0.95)} for k in AGE_KEYS}
 
     def change_scale(pairs):
@@ -300,8 +317,14 @@ def main():
         pairs = [(a, b) for a, b in pairs if a and b and a[0] >= MIN_POP and b[0] > 0 and a[0] - a[1] - a[2] > 0 and b[0] - b[1] - b[2] > 0]
         out = {}
         for key in AGE_KEYS:
-            v = [share(b, key) - share(a, key) for a, b in pairs]
-            out[key] = {"lo": pct(v, 0.05), "hi": pct(v, 0.95)}
+            if key != "hp":
+                v = [share(b, key) - share(a, key) for a, b in pairs]
+                out[key] = {"lo": pct(v, 0.05), "hi": pct(v, 0.95)}
+        # households: only where both ends are known (no boundary change in between)
+        hh = [(a, b) for a, b in pairs if a[3] and b[3]]
+        out["hn"] = {"lo": pct([b[3] - a[3] for a, b in hh], 0.05), "hi": pct([b[3] - a[3] for a, b in hh], 0.95)}
+        out["hg"] = {"lo": pct([(b[3] - a[3]) / a[3] for a, b in hh], 0.05), "hi": pct([(b[3] - a[3]) / a[3] for a, b in hh], 0.95)}
+        out["hp"] = {"lo": pct([share(b, "hp") - share(a, "hp") for a, b in hh], 0.05), "hi": pct([share(b, "hp") - share(a, "hp") for a, b in hh], 0.95)}
         return out
 
     age_meta = None
@@ -319,7 +342,7 @@ def main():
             # periods whose start month has age data: change in share points (end − start)
             "change": {
                 p["id"]: {
-                    "village": change_scale([(age_start[p["id"]].get(c), age.get(c)) for c in vill_codes]),
+                    "village": change_scale([(age_start_v[p["id"]].get(c), age.get(c)) for c in vill_codes]),
                     "town": change_scale([(age_of(cs, age_start[p["id"]]), age_of(cs)) for cs in units["town"].values()]),
                 }
                 for p in periods if age_start[p["id"]] and p["end"] == age_month
@@ -362,7 +385,7 @@ def main():
 
     for cc in COUNTIES:
         vill = {
-            c: {"n": names[c][1], "t": c[:8], "a": age.get(c), "ah": [age_start[p["id"]].get(c) for p in periods], "v": [pack(result["village"][p["id"]].get(c)) for p in periods]}
+            c: {"n": names[c][1], "t": c[:8], "a": age.get(c), "ah": [age_start_v[p["id"]].get(c) for p in periods], "v": [pack(result["village"][p["id"]].get(c)) for p in periods]}
             for c in vill_codes
             if c.startswith(cc)
         }
