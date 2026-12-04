@@ -47,14 +47,6 @@ export function syncControls() {
   $('seg-base').querySelector('[data-v="compare"]').hidden = !comparing();
   for (const b of $('seg-base').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.v === base()));
   $('btn-cmp').hidden = !comparing();
-  $('wrap-county').hidden = !!state.county;
-  $('sel-county').value = '';
-  $('wrap-town').hidden = !state.county;
-  if (state.county) {
-    const towns = Object.keys(store.TOWNS).filter((t) => t.startsWith(state.county)).sort();
-    $('sel-town').innerHTML = `<option value="">選擇鄉鎮市區…</option>${towns.map((t) => `<option value="${t}">${esc(store.TOWNS[t].n.slice(3))}</option>`).join('')}`;
-    $('sel-town').value = state.town ?? '';
-  }
   const c = $('crumbs');
   const cname = state.county ? store.META.counties[state.county].name : '';
   if (!state.county) {
@@ -189,12 +181,6 @@ export async function init() {
     const v = e.target.closest('button')?.dataset.v;
     if (v && v !== state.base) { state.base = v; rerender(); }
   });
-  // county picker: north to south, roughly as people list them
-  const ORDER = ['63000', '65000', '10017', '68000', '10004', '10018', '10005', '66000', '10007', '10008', '10009', '10010', '10020', '67000', '64000', '10013', '10002', '10015', '10014', '10016', '09020', '09007'];
-  const ccs = [...ORDER.filter((c) => store.META.villageCounties.includes(c)), ...store.META.villageCounties.filter((c) => !ORDER.includes(c))];
-  $('sel-county').innerHTML = `<option value="">選擇縣市…</option>${ccs.map((c) => `<option value="${c}">${esc(store.META.counties[c].name)}</option>`).join('')}`;
-  $('sel-county').addEventListener('change', (e) => { if (e.target.value) navigate(urlOf(e.target.value)); });
-  $('sel-town').addEventListener('change', (e) => { navigate(urlOf(e.target.value || state.county)); });
   $('sel-period').addEventListener('change', (e) => {
     state.ageLatest = e.target.value === 'L';
     if (!state.ageLatest) state.period = +e.target.value;

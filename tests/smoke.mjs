@@ -77,9 +77,19 @@ try {
   await page.goto(BASE, { waitUntil: 'networkidle' });
 
   // --- national -> county -> town -> village card
-  await page.selectOption('#sel-county', '68000');
+  // tap the largest 桃園市 district on the national map
+  const ty = await page.$$eval('#map path.area:not(.off)', (ps) => {
+    let best = null;
+    for (const el of ps) {
+      if (!el.__data__?.code?.startsWith('68000')) continue;
+      const r = el.getBoundingClientRect();
+      if (!best || r.width * r.height > best.a) best = { a: r.width * r.height, x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    }
+    return best;
+  });
+  await page.mouse.click(ty.x, ty.y);
   await settle(page);
-  check('county picker opens 桃園市', (await text(page, '#crumbs')).includes('桃園市'));
+  check('tapping a district opens 桃園市', (await text(page, '#crumbs')).includes('桃園市'));
   check('county map draws its villages', (await page.locator('#map path.area:not(.off)').count()) > 400);
   await tapBiggest(page);
   await settle(page);
