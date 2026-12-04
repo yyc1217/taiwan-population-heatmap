@@ -164,6 +164,26 @@ def main():
             bad(ym, f"households changed {total - prev_hh:+,} since the previous file")
         prev_hh = total
 
+    # single-year ages: the national median age stays plausible (43.2–46.2 in 110–115), and the
+    # women aged 15-49 behind the general fertility rate are 4–7 million (5.2–5.6 million)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from build_data import median_age  # noqa: E402
+    for ym in age_months:
+        ages, women = [0] * 101, 0
+        for r in load("ODRP014", ym):
+            for k, v in r.items():
+                if k.startswith("people_age_"):
+                    _, _, a, sex = k.split("_")
+                    a = 100 if a.startswith("100") else int(a)
+                    ages[a] += int(v)
+                    if sex == "f" and 15 <= a <= 49:
+                        women += int(v)
+        ma = median_age(ages)
+        if ma is None or not 35 <= ma <= 60:
+            bad(ym, f"national median age {ma} is implausible")
+        if not 4_000_000 <= women <= 7_000_000:
+            bad(ym, f"{women:,} women aged 15-49 nationally is implausible")
+
     if problems:
         print(f"Data check FAILED ({len(problems)} problems):")
         for p in problems:
