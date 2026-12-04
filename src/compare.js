@@ -199,9 +199,9 @@ export function openCompare(keepScroll = false) {
     : isHouse(m)
     ? [['總人口', (r) => fmtInt(r[1])], ['戶數', (r) => fmtInt(r[36])], ['平均每戶人數', (r) => fmtVal(r[35], 'hp'), 'hp']]
     : isAge(m) && ageChange()
-    ? [['65歲以上變化', (r) => fmtPts(r[11]), 'o'], ['15–64歲變化', (r) => fmtPts(r[19]), 'w'], ['0–14歲變化', (r) => fmtPts(r[12]), 'y'], ['扶養比變化', (r) => fmtPts(r[23]), 'd']]
+    ? [['65歲以上變化', (r) => fmtPts(r[11]), 'o'], ['15–64歲變化', (r) => fmtPts(r[19]), 'w'], ['0–14歲變化', (r) => fmtPts(r[12]), 'y'], ['扶養比變化', (r) => fmtPts(r[23]), 'd'], ['老化指數變化', (r) => fmtVal(r[40], 'ai'), 'ai'], ['年齡中位數變化', (r) => fmtVal(r[43], 'ma'), 'ma']]
     : isAge(m)
-    ? [['總人口', (r) => fmtInt(r[0])], ['65歲以上', (r) => fmtInt(r[13])], ['65歲以上比例', (r) => fmtShare(r[11]), 'o'], ['15–64歲比例', (r) => fmtShare(r[19]), 'w'], ['0–14歲比例', (r) => fmtShare(r[12]), 'y'], ['扶養比', (r) => fmtShare(r[23]), 'd']]
+    ? [['總人口', (r) => fmtInt(r[0])], ['65歲以上', (r) => fmtInt(r[13])], ['65歲以上比例', (r) => fmtShare(r[11]), 'o'], ['15–64歲比例', (r) => fmtShare(r[19]), 'w'], ['0–14歲比例', (r) => fmtShare(r[12]), 'y'], ['扶養比', (r) => fmtShare(r[23]), 'd'], ['老化指數', (r) => fmtVal(r[40], 'ai'), 'ai'], ['年齡中位數', (r) => fmtVal(r[43], 'ma'), 'ma']]
     : state.kind === 'b'
     ? [['期初人口', (r) => fmtInt(r[0])], [metricLabel('b'), (r) => fmtVal(val(r, 'b'), 'b'), 'b'], ['出生率', (r) => fmtVal(r[8], 'br'), 'br'], ['一般生育率', (r) => fmtVal(val(r, 'gf'), 'gf'), 'gf'], ['死亡數', (r) => fmtInt(r[9])], ['自然增加數', (r) => fmtVal(val(r, 'z'), 'z'), 'z']]
     : [['期初人口', (r) => fmtInt(r[0])], ['期末人口', (r) => fmtInt(r[1])], ['人口增加數', (r) => fmtVal(val(r, 'n'), 'n'), 'n'], ['人口增長率', (r) => fmtVal(val(r, 'g'), 'g'), 'g'], ['社會增加數', (r) => fmtVal(val(r, 'c'), 'c'), 'c'], ['社會增加率', (r) => fmtVal(val(r, 's'), 's'), 's'], ['自然增加數', (r) => fmtVal(val(r, 'z'), 'z'), 'z'], ['自然增加率', (r) => fmtVal(val(r, 'x'), 'x'), 'x']];

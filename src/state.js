@@ -1,6 +1,6 @@
 // Shared state (page state, playback state, caches, the mutable store) and helpers that read it.
 import { zoomIdentity } from 'd3-zoom';
-import { METRIC, METRIC_OF, hasLevel, isAge, isCount, yearlyKind } from './constants.js';
+import { METRIC, METRIC_OF, hasLevel, isAge, isCount, isShare, yearlyKind } from './constants.js';
 
 export const state = {
   county: null, // null = national view, else county code e.g. "68000"
@@ -70,14 +70,18 @@ export const fmtRate = (v) => (v == null ? '—' : `${v.toFixed(1)}‰`);
 export const ageChange = () => yearlyKind(state.kind) && (tl.on || !state.ageLatest);
 export const metricLabel = (m = metric()) => (hasLevel(m) && ageChange() ? `${METRIC[m]}變化` : m === 'b' && tl.on ? '年均出生數' : METRIC[m]);
 // people per household, or its change
+// aging index (65+ per 100 aged 0–14) and median age, or their change
+const sgn = (v) => (v > 0 ? '+' : v < 0 ? '−' : '±');
+const fmtAi = (v, signed) => (v == null ? '—' : `${signed ? sgn(Math.round(v)) : ''}${Math.abs(Math.round(v))}`);
+const fmtMa = (v, signed) => (v == null ? '—' : `${signed ? sgn(v) : ''}${Math.abs(v).toFixed(1)} 歲`);
 const fmtHp = (v, signed) => (v == null ? '—' : `${signed ? (v > 0 ? '+' : v < 0 ? '−' : '±') : ''}${Math.abs(v).toFixed(2)} 人`);
 
 export const fmtVal = (v, m = metric()) =>
-  m === 'hp' ? fmtHp(v, ageChange()) : m === 'b' ? fmtInt(v == null ? v : Math.round(v)) : m === 'br' || m === 'gf' ? fmtRate(v) : isAge(m) ? (ageChange() ? fmtPts(v) : fmtShare(v)) : isCount(m) ? fmtDelta(v) : fmtPct(v);
+  m === 'hp' ? fmtHp(v, ageChange()) : m === 'ai' ? fmtAi(v, ageChange()) : m === 'ma' ? fmtMa(v, ageChange()) : m === 'b' ? fmtInt(v == null ? v : Math.round(v)) : m === 'br' || m === 'gf' ? fmtRate(v) : isAge(m) ? (ageChange() ? fmtPts(v) : fmtShare(v)) : isCount(m) ? fmtDelta(v) : fmtPct(v);
 
 // legend limits are rounded, so print them without a trailing ".0"
 export const fmtLimit = (v, m = metric()) =>
-  m === 'hp' ? fmtHp(+v.toFixed(2), ageChange()) : m === 'b' ? fmtInt(Math.round(v)) : m === 'br' || m === 'gf' ? `${+v.toFixed(1)}‰` : isAge(m) ? (ageChange() ? fmtPts(v, Number.isInteger(+(v * 100).toFixed(1)) ? 0 : 1) : `${Math.round(v * 100)}%`) : isCount(m) ? fmtDelta(v) : fmtPct(v).replace('.0%', '%');
+  m === 'hp' ? fmtHp(+v.toFixed(2), ageChange()) : m === 'ai' ? fmtAi(v, ageChange()) : m === 'ma' ? fmtMa(+v.toFixed(1), ageChange()) : m === 'b' ? fmtInt(Math.round(v)) : m === 'br' || m === 'gf' ? `${+v.toFixed(1)}‰` : isAge(m) ? (ageChange() ? fmtPts(v, Number.isInteger(+(v * 100).toFixed(1)) ? 0 : 1) : `${Math.round(v * 100)}%`) : isCount(m) ? fmtDelta(v) : fmtPct(v).replace('.0%', '%');
 
 export const rocLabel = (ym) => `${+ym.slice(0, -2)}年${+ym.slice(-2)}月`;
 

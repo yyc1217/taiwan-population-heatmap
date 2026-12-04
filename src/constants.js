@@ -3,10 +3,10 @@ import { geoArea, geoCentroid } from 'd3-geo';
 
 export const F = { ps: 0, pe: 1, nat: 2, soc: 3, adj: 4, g: 5, s: 6 };
 
-export const METRIC = { b: '出生數', br: '出生率',  n: '人口增加數', g: '人口增長率', c: '社會增加數', s: '社會增加率', z: '自然增加數', x: '自然增加率', o: '65歲以上人口比例', y: '0–14歲人口比例', w: '15–64歲人口比例', d: '扶養比', hn: '戶數增加數', hg: '戶數增加率', hp: '平均每戶人數', gf: '一般生育率' };
+export const METRIC = { b: '出生數', br: '出生率',  n: '人口增加數', g: '人口增長率', c: '社會增加數', s: '社會增加率', z: '自然增加數', x: '自然增加率', o: '65歲以上人口比例', y: '0–14歲人口比例', w: '15–64歲人口比例', d: '扶養比', hn: '戶數增加數', hg: '戶數增加率', hp: '平均每戶人數', gf: '一般生育率', ai: '老化指數', ma: '年齡中位數' };
 
 // kind × unit -> metric; for the age structure (a) the "unit" picks the age group
-export const METRIC_OF = { p: { n: 'n', r: 'g' }, s: { n: 'c', r: 's' }, z: { n: 'z', r: 'x' }, b: { n: 'b', r: 'br', f: 'gf' }, a: { n: 'o', r: 'y', w: 'w', d: 'd' }, h: { n: 'hn', r: 'hg', p: 'hp' } };
+export const METRIC_OF = { p: { n: 'n', r: 'g' }, s: { n: 'c', r: 's' }, z: { n: 'z', r: 'x' }, b: { n: 'b', r: 'br', f: 'gf' }, a: { n: 'o', r: 'y', w: 'w', d: 'd', i: 'ai', m: 'ma' }, h: { n: 'hn', r: 'hg', p: 'hp' } };
 
 export const isCount = (m) => m === 'n' || m === 'c' || m === 'z' || m === 'hn';
 
@@ -22,7 +22,9 @@ export const fadeOf = (pop) => {
   return RATE_FADE.floor + (1 - RATE_FADE.floor) * t;
 };
 
-export const isAge = (m) => m === 'o' || m === 'y' || m === 'w' || m === 'd';
+export const isAge = (m) => m === 'o' || m === 'y' || m === 'w' || m === 'd' || m === 'ai' || m === 'ma';
+// age-structure metrics that are shares (shown as %): the age groups and the dependency ratio
+export const isShare = (m) => m === 'o' || m === 'y' || m === 'w' || m === 'd';
 
 // households (戶數): change in count / rate, and people per household; from the same yearly data
 export const isHouse = (m) => m === 'hn' || m === 'hg' || m === 'hp';
@@ -38,6 +40,8 @@ export const ageShare = (a, m) => {
   const work = a[0] - a[1] - a[2];
   if (m === 'd') return work > 0 ? (a[1] + a[2]) / work : null;
   if (m === 'hp') return a[3] > 0 ? a[0] / a[3] : null;
+  if (m === 'ai') return a[2] > 0 ? (a[1] / a[2]) * 100 : null; // aging index: 65+ per 100 aged 0–14
+  if (m === 'ma') return a[5] ?? null; // median age
   return (m === 'o' ? a[1] : m === 'y' ? a[2] : work) / a[0];
 };
 
@@ -66,6 +70,8 @@ export const val = (rec, m) => {
     case 'hn': return rec[33];
     case 'hg': return rec[34];
     case 'hp': return rec[35];
+    case 'ai': return rec[40];
+    case 'ma': return rec[43];
     default: return rec[F[m]];
   }
 };
@@ -79,19 +85,22 @@ export const val = (rec, m) => {
 // playback only)]
 // households (a[3]; a[6] counts boundary changes so far): [33] change in households,
 // [34] its rate, [35] people per household (or its change), [36] households now, [37] at the base,
-// [38] people per household now, [39] at the base. Changes are null where the households are
+// [38] people per household now, [39] at the base; aging index [40] (or its change) [41] now [42] at
+// the base; median age [43] (or its change) [44] now [45] at the base. Changes are null where the households are
 // unknown or the boundary changed in between (the land moved, and its households with it).
 export function ageRec(a, a0) {
   if (!a || !(a[0] > 0)) return null;
   const o = a[1] / a[0], y = a[2] / a[0], w = ageShare(a, 'w'), nw = a[0] - a[1] - a[2], d = ageShare(a, 'd');
-  const hh = a[3] ?? null, hp = ageShare(a, 'hp');
-  if (a0 === undefined) return [a[0], a[0], 0, 0, 0, 0, 0, 0, 0, 0, 0, o, y, a[1], a[2], o, y, null, null, w, nw, w, null, d, d, null, 0, 0, 0, 0, 0, 0, 0, null, null, hp, hh, null, hp, null];
+  const hh = a[3] ?? null, hp = ageShare(a, 'hp'), ai = ageShare(a, 'ai'), ma = ageShare(a, 'ma');
+  if (a0 === undefined) return [a[0], a[0], 0, 0, 0, 0, 0, 0, 0, 0, 0, o, y, a[1], a[2], o, y, null, null, w, nw, w, null, d, d, null, 0, 0, 0, 0, 0, 0, 0, null, null, hp, hh, null, hp, null, ai, ai, null, ma, ma, null];
   if (!a0 || !(a0[0] > 0)) return null; // no base: change unknown
   const o0 = a0[1] / a0[0], y0 = a0[2] / a0[0], w0 = ageShare(a0, 'w'), d0 = ageShare(a0, 'd');
-  const hh0 = a0[3] ?? null, hp0 = ageShare(a0, 'hp');
+  const hh0 = a0[3] ?? null, hp0 = ageShare(a0, 'hp'), ai0 = ageShare(a0, 'ai'), ma0 = ageShare(a0, 'ma');
+  const diff = (x, x0) => (x == null || x0 == null ? null : x - x0);
   const hok = hh > 0 && hh0 > 0 && (a[6] == null || a0[6] == null || a[6] === a0[6]);
   return [a0[0], a[0], 0, 0, 0, 0, 0, 0, 0, 0, 0, o - o0, y - y0, a[1], a[2], o, y, o0, y0, w - w0, nw, w, w0, d == null || d0 == null ? null : d - d0, d, d0,
-    0, 0, 0, 0, 0, 0, 0, hok ? hh - hh0 : null, hok ? (hh - hh0) / hh0 : null, hok ? hp - hp0 : null, hh, hok ? hh0 : null, hp, hok ? hp0 : null];
+    0, 0, 0, 0, 0, 0, 0, hok ? hh - hh0 : null, hok ? (hh - hh0) / hh0 : null, hok ? hp - hp0 : null, hh, hok ? hh0 : null, hp, hok ? hp0 : null,
+    diff(ai, ai0), ai, ai0, diff(ma, ma0), ma, ma0];
 }
 
 export const INSETS = { '09007': '連江縣', '09020': '金門縣', '10016': '澎湖縣' };

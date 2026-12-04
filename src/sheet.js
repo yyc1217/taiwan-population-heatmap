@@ -113,8 +113,8 @@ export function selectArea(code, keepScroll = false) {
     if (!rec) html += `<p class="note">${ageChange() ? '這段期間的起點沒有這個里的年齡資料（可能是新設的里）。' : '無資料。'}</p>`;
     else {
       const cur = metric();
-      // four cards, two by two: short titles (the subtitle says whether these are shares or changes)
-      const short = { o: '65歲以上', w: '15–64歲', y: '0–14歲', d: '扶養比' };
+      // six cards, two by three: short titles (the subtitle says whether these are shares or changes)
+      const short = { o: '65歲以上', w: '15–64歲', y: '0–14歲', d: '扶養比', ai: '老化指數', ma: '年齡中位數' };
       const kpi = (m) => `<div class="kpi${cur === m ? ' on' : ''}"><div class="k">${short[m]}${ageChange() ? '變化' : ''}</div><div class="v"><i style="background:${cur === m ? color(val(rec, m), rec[0]) : 'transparent'}"></i>${fmtVal(val(rec, m), m)}</div></div>`;
       const rows = ageChange()
         ? [
@@ -122,6 +122,8 @@ export function selectArea(code, keepScroll = false) {
           ['15–64歲比例', `${fmtShare(rec[22])} → ${fmtShare(rec[21])}`],
           ['0–14歲比例', `${fmtShare(rec[18])} → ${fmtShare(rec[16])}`],
           ['扶養比', `${fmtShare(rec[25])} → ${fmtShare(rec[24])}`],
+          ['老化指數', `${rec[42] == null ? '—' : Math.round(rec[42])} → ${rec[41] == null ? '—' : Math.round(rec[41])}`],
+          ['年齡中位數', `${rec[45] == null ? '—' : rec[45].toFixed(1)} → ${rec[44] == null ? '—' : rec[44].toFixed(1)} 歲`],
           ['總人口', `${fmtInt(rec[0])} → ${fmtInt(rec[1])}`],
         ]
         : [
@@ -131,10 +133,11 @@ export function selectArea(code, keepScroll = false) {
           ['0–14歲人口', fmtInt(rec[14])],
           [`全國 65歲以上／15–64歲／0–14歲`, `${fmtShare(store.META.age.avg.o)}／${fmtShare(store.META.age.avg.w)}／${fmtShare(store.META.age.avg.y)}`],
           ['全國扶養比', fmtShare(store.META.age.avg.d)],
+          ['全國老化指數／年齡中位數', `${Math.round(store.META.age.avg.ai)}／${store.META.age.avg.ma.toFixed(1)} 歲`],
         ];
       const r = rankOf(code, state.county ? Object.keys(cache[ccOf(code)].data).map((c) => ({ code: c, rec: recOf(c) })) : unitPool());
       if (r) rows.push([`${metricLabel(cur)} ${state.county ? '縣市內' : '全國'}排名（高→低）`, `${r[0]} / ${r[1]}`]);
-      html += `<div class="kpis">${kpi('o')}${kpi('w')}${kpi('y')}${kpi('d')}</div><table class="facts">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`;
+      html += `<div class="kpis">${kpi('o')}${kpi('w')}${kpi('y')}${kpi('d')}${kpi('ai')}${kpi('ma')}</div><table class="facts">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`;
       if (rec[0] < 200) html += `<p class="note">人口少於 200 人，比例容易受少數人影響，解讀時請留意。</p>`;
     }
   } else if (!rec) {

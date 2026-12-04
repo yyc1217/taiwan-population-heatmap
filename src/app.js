@@ -33,6 +33,9 @@ export function syncControls() {
   $('seg-unit').querySelector('[data-v="d"]').hidden = state.kind !== 'a';
   $('seg-unit').querySelector('[data-v="p"]').hidden = !houseMode; // 每戶人數: households only
   $('seg-unit').querySelector('[data-v="f"]').hidden = state.kind !== 'b'; // 一般生育率: births only
+  $('seg-unit').hidden = state.kind === 'a'; // 年齡 picks its metric from a menu
+  $('wrap-age').hidden = state.kind !== 'a';
+  if (state.kind === 'a') $('sel-age').value = state.unit;
   $('timeline').hidden = !tl.on;
   $('frame-label').hidden = !tl.on;
   for (const [id, key] of [['seg-tlmode', 'mode'], ['seg-tlstep', 'step'], ['seg-tlspeed', 'speed']]) {
@@ -151,9 +154,8 @@ export async function init() {
   state.period = Math.max(0, store.META.periods.findIndex((p) => p.id === '5y'));
   $('sel-period').innerHTML = store.META.periods.map((p, i) => `<option value="${i}">${esc(p.label)}</option>`).join('');
 
-  for (const [id, key] of [['seg-kind', 'kind'], ['seg-unit', 'unit']]) {
-    $(id).addEventListener('click', (e) => {
-      const v = e.target.closest('button')?.dataset.v;
+  // a theme (kind) or one of its metrics (unit) was picked
+  const choose = (key, v) => {
       if (!v || v === state[key]) return;
       if (key === 'kind' && yearlyKind(v)) {
         // 年齡結構 and 戶數 open on the change over the last 5 years
@@ -161,7 +163,7 @@ export async function init() {
         state.period = Math.max(0, store.META.periods.findIndex((p) => p.id === '5y'));
       }
       state[key] = v;
-      if ((state.unit === 'w' || state.unit === 'd') && state.kind !== 'a') state.unit = 'n'; // ages only
+      if (['w', 'd', 'i', 'm'].includes(state.unit) && state.kind !== 'a') state.unit = 'n'; // ages only
       if (state.unit === 'p' && state.kind !== 'h') state.unit = 'n'; // households only
       if (state.unit === 'f' && state.kind !== 'b') state.unit = 'n'; // births only
       if (!hasLevel(metric())) state.ageLatest = false; // household changes have no "latest"
@@ -175,8 +177,14 @@ export async function init() {
         return;
       }
       rerender();
-    });
+  };
+  for (const [id, key] of [['seg-kind', 'kind'], ['seg-unit', 'unit']]) {
+    $(id).addEventListener('click', (e) => choose(key, e.target.closest('button')?.dataset.v));
   }
+  // 年齡 has six metrics: a menu instead of buttons
+  $('sel-age').innerHTML = [['n', '65歲以上比例'], ['w', '15–64歲比例'], ['r', '0–14歲比例'], ['d', '扶養比'], ['i', '老化指數'], ['m', '年齡中位數']]
+    .map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+  $('sel-age').addEventListener('change', (e) => choose('unit', e.target.value));
   $('seg-base').addEventListener('click', (e) => {
     const v = e.target.closest('button')?.dataset.v;
     if (v && v !== state.base) { state.base = v; rerender(); }

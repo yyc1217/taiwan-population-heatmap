@@ -87,7 +87,15 @@ export function colorFn() {
   let { lo, hi } = sc;
   let center = 0;
   let logScale = false;
-  if (hasLevel(m) && !ageChange()) {
+  if (m === 'ai' && !ageChange()) {
+    // aging index: very skewed (a few villages have almost no children), so a log scale around the
+    // national index, like birth counts (÷3 as light as ×3 is dark)
+    center = store.META.age.avg.ai;
+    const f = Math.min(niceCeil(Math.max(hi / center, lo > 0 ? center / lo : 1, 1.5)), 100);
+    lo = sig2(center / f);
+    hi = sig2(center * f);
+    logScale = true;
+  } else if (hasLevel(m) && !ageChange()) {
     // shares diverge from the national share; limits rounded out to whole percent
     // symmetric around it, so equal distances get equally deep colours
     center = store.META.age.avg[m];

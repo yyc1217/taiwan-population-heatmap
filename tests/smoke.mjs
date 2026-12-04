@@ -123,6 +123,8 @@ try {
   check('births metric centres on the median', (await text(page, '#legend .ends')).startsWith('出生數') && (await text(page, '#legend .ticks')).includes('中位數'));
   await page.click('#seg-unit button[data-v="r"]');
   check('birth rate centres on the average', (await text(page, '#legend .ends')).startsWith('出生率') && (await text(page, '#legend .ticks')).includes('‰'));
+  await page.click('#seg-unit button[data-v="f"]');
+  check('general fertility rate centres on the average', (await text(page, '#legend .ends')).startsWith('一般生育率') && (await text(page, '#legend .ticks')).includes('平均'));
   await page.click('#seg-unit button[data-v="n"]');
 
   // --- age structure
@@ -132,23 +134,27 @@ try {
   check('age structure shows the latest 65+ share', (await text(page, '#legend .ends')).startsWith('65歲以上人口比例・'));
   check('age legend is centred on the national share', (await text(page, '#legend .ticks')).includes('全國'));
   check('playback is hidden for the latest age shares', await page.isHidden('#btn-play'));
-  await page.click('#seg-unit button[data-v="w"]');
+  await page.selectOption('#sel-age', 'w');
   check('age toggle switches to 15–64', (await text(page, '#legend .ends')).startsWith('15–64歲人口比例') && (await text(page, '#legend .ticks')).includes('全國 68'));
-  await page.click('#seg-unit button[data-v="r"]');
+  await page.selectOption('#sel-age', 'r');
   check('age toggle switches to 0–14', (await text(page, '#legend .ends')).startsWith('0–14歲人口比例'));
-  await page.click('#seg-unit button[data-v="d"]');
+  await page.selectOption('#sel-age', 'd');
   check('age toggle switches to the dependency ratio', (await text(page, '#legend .ends')).startsWith('扶養比') && (await text(page, '#legend .ticks')).includes('全國 47'));
-  await page.click('#seg-unit button[data-v="r"]');
+  await page.selectOption('#sel-age', 'i');
+  check('aging index is centred on the national index', (await text(page, '#legend .ends')).startsWith('老化指數・') && (await text(page, '#legend .ticks')).includes('全國 18'));
+  await page.selectOption('#sel-age', 'm');
+  check('median age is centred on the national median', (await text(page, '#legend .ends')).startsWith('年齡中位數・') && (await text(page, '#legend .ticks')).includes('全國 46.'));
+  await page.selectOption('#sel-age', 'r');
   await tapBiggest(page);
   await settle(page, 800);
-  check('age card shows the three shares and the dependency ratio', (await page.locator('#sheet-body .kpi').count()) === 4);
+  check('age card shows the shares, dependency ratio, aging index and median age', (await page.locator('#sheet-body .kpi').count()) === 6);
   await page.click('#sheet-close');
   await page.selectOption('#sel-period', { label: '近 5 年變化' });
   check('age period shows the change in share points', (await text(page, '#legend .ends')).startsWith('0–14歲人口比例變化') && (await text(page, '#legend .ticks')).includes('%') && (await text(page, '#legend .ticks')).includes('−'));
   check('age change can be played', await page.isVisible('#btn-play'));
-  await page.click('#seg-unit button[data-v="w"]');
+  await page.selectOption('#sel-age', 'w');
   await page.click('#seg-kind button[data-v="p"]');
-  check('15–64 is only offered for the age structure', (await page.isHidden('#seg-unit button[data-v="w"]')) && (await text(page, '#legend .ends')).startsWith('人口增加數'));
+  check('the age menu is only offered for the age structure', (await page.isHidden('#wrap-age')) && (await page.isHidden('#seg-unit button[data-v="w"]')) && (await text(page, '#legend .ends')).startsWith('人口增加數'));
   await page.click('#seg-unit button[data-v="n"]');
 
   // --- households

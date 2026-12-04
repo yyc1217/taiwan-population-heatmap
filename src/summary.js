@@ -83,6 +83,18 @@ export function placeText(meta, towns, villages, code, href) {
   };
   const links = (list) => `<ul class="links">${list.map((c) => `<li><a href="${esc(href(c.code))}">${esc(c.name)}</a></li>`).join('')}</ul>`;
 
+  // general fertility rate over the 5 years (births per 1,000 women aged 15–49 a year): the record's,
+  // or for the whole country the national rate behind the town scale
+  const gf = level ? r[11] : meta.scales.town[p5.id]?.gf?.c;
+  const gfTxt = gf == null ? '' : `，一般生育率每年 ${gf.toFixed(1)}‰（每千名 15–49 歲女性）`;
+  // aging index (65+ per 100 aged 0–14) and median age
+  const aging = () => {
+    const ai = young ? Math.round(old / young * 100) : null, ma = d.age?.[5];
+    const nat = meta.age.nat;
+    const natTxt = level ? `（全國 ${Math.round(nat[1] / nat[2] * 100)}、${nat[5].toFixed(1)} 歲）` : '';
+    if (ai == null || ma == null) return '';
+    return `老化指數 ${ai}（每 100 個 0–14 歲對 ${ai} 個 65 歲以上），年齡中位數 ${ma.toFixed(1)} 歲${natTxt}。`;
+  };
   // households: how many, how they changed over the 5 years, people per household
   const households = () => {
     const hh = d.age?.[3], hh0 = d.age5?.[3], natHh = meta.age.nat[3];
@@ -92,7 +104,7 @@ export function placeText(meta, towns, villages, code, href) {
   };
   let html = `<h1>${esc(h1)}</h1>
 <p>${esc(lead)}，其中社會增加（遷入 − 遷出）${signed(r[3])} 人、自然增加（出生 − 死亡）${signed(r[2])} 人；近 1 年${change(n1)}。</p>
-<p>${esc(p5.label)}共出生 ${int(r[7])} 人，出生率每年 ${rate.toFixed(1)}‰；死亡 ${int(r[9])} 人。65 歲以上人口占 ${pct(old / pop)}，15–64 歲占 ${pct((pop - old - young) / pop)}，0–14 歲占 ${pct(young / pop)}${level ? `（全國分別是 ${pct(natOld / natPop)}、${pct((natPop - natOld - natYoung) / natPop)}、${pct(natYoung / natPop)}）` : ''}。扶養比 ${pct((old + young) / (pop - old - young))}（每 100 個 15–64 歲的人扶養 ${Math.round((old + young) / (pop - old - young) * 100)} 人${level ? `，全國 ${pct((natOld + natYoung) / (natPop - natOld - natYoung))}` : ''}）。${households()}</p>`;
+<p>${esc(p5.label)}共出生 ${int(r[7])} 人，出生率每年 ${rate.toFixed(1)}‰${gfTxt}；死亡 ${int(r[9])} 人。65 歲以上人口占 ${pct(old / pop)}，15–64 歲占 ${pct((pop - old - young) / pop)}，0–14 歲占 ${pct(young / pop)}${level ? `（全國分別是 ${pct(natOld / natPop)}、${pct((natPop - natOld - natYoung) / natPop)}、${pct(natYoung / natPop)}）` : ''}。扶養比 ${pct((old + young) / (pop - old - young))}（每 100 個 15–64 歲的人扶養 ${Math.round((old + young) / (pop - old - young) * 100)} 人${level ? `，全國 ${pct((natOld + natYoung) / (natPop - natOld - natYoung))}` : ''}）。${aging()}${households()}</p>`;
   if (k > 0) {
     // where every place shrank (or grew), the top of the list "shrank least" (or "grew least")
     // a "grew most" list holds only places that grew, a "shrank most" list only places that shrank

@@ -4,7 +4,7 @@ import { select } from 'd3-selection';
 import { zoom as d3zoom } from 'd3-zoom';
 import { feature, merge, mesh } from 'topojson-client';
 import { buildCompareButtons, placeCompareButtons } from './compare.js';
-import { COUNTY_INSETS, INSETS, INSET_BOXES, MAIN_EXTENT, METRIC, PANEL_COUNTIES, RING, TOOLS, fitShape, hasLevel, inInset, isAge, mainPart, val } from './constants.js';
+import { COUNTY_INSETS, INSETS, INSET_BOXES, MAIN_EXTENT, METRIC, PANEL_COUNTIES, RING, TOOLS, fitShape, hasLevel, inInset, isAge, isShare, mainPart, val } from './constants.js';
 import { fullName, recOf, townNameOf } from './records.js';
 import { colorFn } from './scale.js';
 import { selectArea } from './sheet.js';
@@ -342,7 +342,7 @@ export function drawLegend(color) {
 function legendTicks(color) {
   const m = metric();
   const t = (a, b, c) => `<div class="ticks"><span>${a}</span><span>${b}</span><span>${c}</span></div>`;
-  if (hasLevel(m) && !ageChange()) return t(`較低 ≤${fmtLimit(color.lo)}`, `全國 ${isAge(m) ? fmtShare(color.center) : fmtVal(color.center, m)}`, `≥${fmtLimit(color.hi)} 較高`);
+  if (hasLevel(m) && !ageChange()) return t(`較低 ≤${fmtLimit(color.lo)}`, `全國 ${isShare(m) ? fmtShare(color.center) : fmtVal(color.center, m)}`, `≥${fmtLimit(color.hi)} 較高`);
   if (m === 'b') return t(`較少 ≤${fmtLimit(color.lo)}`, `中位數 ${fmtLimit(color.center)}`, `≥${fmtLimit(color.hi)} 較多`);
   if (m === 'br' || m === 'gf') return t(`較低 ≤${fmtLimit(color.lo)}`, `平均 ${fmtLimit(color.center)}`, `≥${fmtLimit(color.hi)} 較高`);
   return t(`減少 ≤${fmtLimit(color.lo)}`, '0', `≥${fmtLimit(color.hi)} 增加`);
